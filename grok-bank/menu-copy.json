@@ -1,0 +1,110 @@
+{
+  "title_taglines": [
+    "Where the wind keeps the score",
+    "Eighteen holes and a sea view",
+    "The links never sleep, and neither does the breeze",
+    "A proper Scottish afternoon, with sand in it",
+    "Fairways of gold, greens of hope, and the Firth watching on"
+  ],
+  "buttons": {
+    "play": {
+      "label": "Play",
+      "subtitle": "Tee it up, then"
+    },
+    "courses": {
+      "label": "Courses",
+      "subtitle": "No.1 or No.2?"
+    },
+    "clubhouse": {
+      "label": "Clubhouse",
+      "subtitle": "Warm seats, warmer talk"
+    },
+    "settings": {
+      "label": "Settings",
+      "subtitle": "Make it suit ye"
+    }
+  },
+  "clubhouse_chatter": {
+    "retired_starter": [
+      "Aye, the wind's up. Mind the second shot on the seventh — it'll snatch it if ye let it.",
+      "I started here for thirty years. The best rounds were the ones ye never hurried.",
+      "That bunker's been there since before the war. Ye'll no' talk it out of the way.",
+      "Ye can see the Bass Rock from the tenth if the haar lifts. Worth the walk.",
+      "A good starter never shouts. He just looks at the clock and the queue sorts itself.",
+      "The links don't care about your handicap. That's the beauty of it.",
+      "I still walk the first three holes of a morning. Keeps the legs honest.",
+      "If the flag's stiff as a board, play for the front. Always the front.",
+      "There's a wee dip just short of the eighth green. Ye'll find it if ye're honest.",
+      "The best advice I ever gave was: take one more club and smile."
+    ],
+    "groundskeeper": [
+      "The fescue's fair dry the noo. It'll run if ye catch it clean.",
+      "Rabbits have been at the rough again. I've set a few more traps.",
+      "That gorse wants cutting back, but it keeps the wind off the sixth tee.",
+      "Greens are holding nicely. Just enough moisture from the sea haar.",
+      "Ye'll no' find a better lie than a well-mown links fairway in late summer.",
+      "I've been up since five. The sand's been raked and the pins are true.",
+      "The marram on the dunes is silver today. Looks grand against the sky.",
+      "If ye see a bare patch, mind the rabbits. They've no' respect for the short grass.",
+      "Wind's combed the rough into waves. Looks painterly, but it'll grab a ball.",
+      "I keep the mowers sharp and the tongues quieter. That's the job."
+    ],
+    "bar_steward": [
+      "What'll it be? There's a dram behind the bar that knows the way home.",
+      "They say the captain three-putted the last. I'd no' mention it if I were ye.",
+      "Warm ye up? The wind's been having its way with the tenth all afternoon.",
+      "I've a table by the window. Ye can watch the sea and pretend ye're still playing.",
+      "The soup's on. Nothing fancy, just what the members expect after eighteen.",
+      "Aye, he's been in since lunch. Says he's waiting for the wind to drop. It never does.",
+      "If ye're after a quiet corner, the far end's free. The regulars are arguing about the flag.",
+      "A good round deserves a proper seat. Pull one up and tell us how it went.",
+      "The beer is cold and the talk is warmer. That's the arrangement.",
+      "Mind the step. And mind the captain's score. Both are treacherous."
+    ],
+    "nervous_junior": [
+      "Is it all right if I sit here? I'll no' take the good chair.",
+      "I three-putted the fourth. Again. Does it get any better, or do ye just get used to it?",
+      "The starter looked at me like I'd brought the wrong clubs. Did I?",
+      "I nearly hit a rabbit on the sixth. Is that... normal?",
+      "My father says I should take less club. My hands say otherwise.",
+      "Is the wind always like this, or is it just showing off today?",
+      "I scored an eight on the ninth. I'm trying no' to think about it.",
+      "The groundskeeper waved at me. I think that was a good sign?",
+      "I've been practising the short game. It still feels like guesswork.",
+      "Thanks for the seat. I'll try no' to talk too much about my score."
+    ]
+  },
+  "settings_labels": {
+    "master_volume": "Master Volume",
+    "music": "Music",
+    "effects": "Effects",
+    "caddie_voice": "Caddie Voice",
+    "quality": "Picture Quality",
+    "quality_low": "Low (for phones)",
+    "quality_high": "High",
+    "show_fps": "Show Frame Rate",
+    "units": "Distance Units",
+    "units_yards": "Yards",
+    "units_metres": "Metres",
+    "difficulty": "Difficulty",
+    "difficulty_friendly": "Friendly",
+    "difficulty_proper": "Proper",
+    "difficulty_links": "Links Weather",
+    "language": "Language",
+    "reset_progress": "Reset Progress",
+    "back": "Back"
+  },
+  "pause_screen": {
+    "title": "Paused",
+    "lines": [
+      "The wind can wait.",
+      "Take a breath. The flag's no' going anywhere.",
+      "A proper pause is part of the round.",
+      "The links will still be there when ye're ready.",
+      "Even the rabbits have stopped to watch."
+    ],
+    "resume": "Resume",
+    "clubhouse": "To the Clubhouse",
+    "quit": "Quit Round"
+  }
+}
