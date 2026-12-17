@@ -1,0 +1,137 @@
+{
+  "ballRadiusM": 0.02135,
+  "ballMassKg": 0.04593,
+  "airDensityKgM3": 1.225,
+  "gravityMps2": 9.81,
+  "kAero": 0.01909656603791252,
+  "fixedDtSec": 0.004166666666666667,
+  "frameEverySteps": 4,
+  "maxSimTimeSec": 25,
+  "spinDecayTauSec": 25,
+  "windRefHeightM": 10,
+  "windRoughnessZ0M": 0.03,
+  "windMaxFactor": 1,
+  "cupRadiusM": 0.054,
+  "flagHeightM": 2.13,
+  "flagRadiusM": 0.0127,
+  "stopSpeedMps": 0.015,
+  "settleSpeedMps": 0.3,
+  "liftScaleK": 1.35,
+  "relaxedMode": {
+    "accuracyScale": 0.7,
+    "accuracyQuadCompress": 0.3,
+    "windScale": 0.5,
+    "lieEffectScale": 0.45,
+    "greenSlopeScale": 0.5,
+    "cupRadiusScale": 1.2,
+    "cupCaptureMaxSpeedMps": 2.1,
+    "maxSpinBackSpeedMps": 0.1
+  },
+  "proMode": {
+    "accuracyScale": 1,
+    "windScale": 1,
+    "lieEffectScale": 1,
+    "greenSlopeScale": 1,
+    "cupRadiusScale": 1,
+    "cupCaptureMaxSpeedMps": 1.6,
+    "maxSpinBackSpeedMps": 4,
+    "roughSpeedRandomSd": 0.04,
+    "deepRoughSpeedRandomSd": 0.07
+  },
+  "surfaces": {
+    "tee": {
+      "e": 0.4,
+      "mu": 0.5,
+      "roll": 0.09,
+      "drag": 0.5,
+      "crater": 0.6
+    },
+    "fairway": {
+      "e": 0.45,
+      "mu": 0.5,
+      "roll": 0.085,
+      "drag": 0.35,
+      "crater": 0.8
+    },
+    "path": {
+      "e": 0.55,
+      "mu": 0.3,
+      "roll": 0.06,
+      "drag": 0.1,
+      "crater": 0.1
+    },
+    "fringe": {
+      "e": 0.32,
+      "mu": 0.5,
+      "roll": 0.13,
+      "drag": 0.6,
+      "crater": 0.8
+    },
+    "green": {
+      "e": 0.3,
+      "mu": 0.6,
+      "roll": 0.056,
+      "drag": 0.3,
+      "crater": 1.1,
+      "bite": 1
+    },
+    "rough": {
+      "e": 0.2,
+      "mu": 0.7,
+      "roll": 0.38,
+      "drag": 1.5,
+      "crater": 0.9
+    },
+    "oob": {
+      "e": 0.2,
+      "mu": 0.7,
+      "roll": 0.38,
+      "drag": 1.5,
+      "crater": 0.9
+    },
+    "deep_rough": {
+      "e": 0.08,
+      "mu": 0.9,
+      "roll": 1.4,
+      "drag": 4,
+      "crater": 1.2
+    },
+    "dune": {
+      "e": 0.1,
+      "mu": 0.85,
+      "roll": 1,
+      "drag": 3,
+      "crater": 1.2
+    },
+    "bunker": {
+      "e": 0.04,
+      "mu": 0.95,
+      "roll": 3,
+      "drag": 6,
+      "crater": 2
+    },
+    "beach": {
+      "e": 0.04,
+      "mu": 0.95,
+      "roll": 3,
+      "drag": 6,
+      "crater": 2
+    },
+    "gorse": {
+      "e": 0,
+      "mu": 1,
+      "roll": 9,
+      "drag": 9,
+      "crater": 0,
+      "stopOnContact": true
+    },
+    "water": {
+      "e": 0,
+      "mu": 1,
+      "roll": 9,
+      "drag": 9,
+      "crater": 0,
+      "stopOnContact": true
+    }
+  }
+}

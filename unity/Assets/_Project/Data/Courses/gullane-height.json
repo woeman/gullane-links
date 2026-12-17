@@ -1,0 +1,25 @@
+{
+  "id": "gullane-height",
+  "source": "AWS Terrain Tiles (Mapzen terrarium), z15 resampled to 4 m grid",
+  "origin": {
+    "lat": 56.036,
+    "lon": -2.83
+  },
+  "stepM": 4,
+  "east0": -2400,
+  "north0": -1600,
+  "east1": 400,
+  "north1": 600,
+  "nx": 701,
+  "ny": 551,
+  "scaleM": 0.1,
+  "layout": "row-major south->north (j=0..ny-1), west->east (i=0..nx-1)",
+  "unityCoordinateNote": "Web uses Three.js (x=e, z=-n, y=elev). In Unity left-handed coords, either map (x=e, z=n, y=elev) and mirror yaw sign, or keep (x=e, z=-n, y=elev) with mirrored triangle winding.",
+  "rawInt16File": "gullane-height.int16.bytes",
+  "rawInt16Sha256": "1750903dd3013718e24ad4a180f546e66711a856ce46450bce7a2c74077098ef",
+  "rawMinM": -4.0,
+  "rawMaxM": 63.2,
+  "blurredFloat32File": "gullane-height-blurred.f32.bytes",
+  "blurredMinM": -3.892,
+  "blurredMaxM": 63.2
+}

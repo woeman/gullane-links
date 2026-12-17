@@ -1,0 +1,11 @@
+/* Theme 3: Vintage Scottish Travel Poster */
+:root {
+    --surface-hud: rgba(246, 239, 221, 0.88);
+    --surface-card: #F6EFDD;
+    --ink-primary: #172F4A;
+    --ink-muted: #4C5E70;
+    --accent-primary: #B84333;
+    --accent-primary-ink: #FAF4E4;
+    --accent-highlight: #D99F3B;
+    --pill-border: #FAF4E4;
+}

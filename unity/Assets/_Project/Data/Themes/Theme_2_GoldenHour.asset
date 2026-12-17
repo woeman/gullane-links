@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0596e5b51ec44732908a7517ea0cca0, type: 3}
+  m_Name: Theme_2_GoldenHour
+  m_EditorClassIdentifier: Assembly-CSharp::GullaneLinks.UI.ThemeProfileSO
+  themeId: golden-hour
+  displayName: Golden Hour Gouache
+  tagline: 
+  isLightUi: 0
+  titleArtwork: {fileID: 21300000, guid: a82a1cb13cb4f4e2e8e7d64dd690a2c4, type: 3}
+  themeTokenStylesheet: {fileID: 7433441132597879392, guid: 49e915dce8c1444698e4bb4e637de5df, type: 3}
+  swatchSurface: {r: 0.08627451, g: 0.12156863, b: 0.14901961, a: 1}
+  swatchAccent: {r: 0.8509804, g: 0.5803922, b: 0.2901961, a: 1}
+  swatchHighlight: {r: 0.9490196, g: 0.7137255, b: 0.36078432, a: 1}
+  aimRingColor: {r: 0.98, g: 0.96, b: 0.92, a: 1}
+  puttLineColor: {r: 0.83, g: 0.61, b: 0.22, a: 1}
+  tracerPureColor: {r: 0.96, g: 0.83, b: 0.47, a: 1}
+  defaultTimeOfDay: 2
+  defaultWeather: 0
+  sunElevationDeg: 8.5
+  skyZenithColor: {r: 0.3019608, g: 0.37254903, b: 0.54901963, a: 1}
+  skyHorizonColor: {r: 0.9490196, g: 0.79607844, b: 0.6392157, a: 1}
+  shadowTintColor: {r: 0.32156864, g: 0.3647059, b: 0.5411765, a: 1}
+  urpVolumeProfile: {fileID: 0}

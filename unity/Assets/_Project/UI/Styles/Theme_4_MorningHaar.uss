@@ -1,0 +1,11 @@
+/* Theme 4: Morning Haar */
+:root {
+    --surface-hud: rgba(238, 243, 242, 0.82);
+    --surface-card: #F4F7F6;
+    --ink-primary: #36454D;
+    --ink-muted: #62737A;
+    --accent-primary: #3B4B54;
+    --accent-primary-ink: #F7FAFA;
+    --accent-highlight: #D96B5F;
+    --pill-border: rgba(59, 75, 84, 0.2);
+}

@@ -1,0 +1,304 @@
+/* Structural layout for Gullane Links minimalist title screen (Unity 6 UI Toolkit).
+   All colors come strictly from :root custom properties in Theme_*.uss. */
+
+.screen-root {
+    flex-grow: 1;
+    width: 100%;
+    height: 100%;
+    position: relative;
+    -unity-font-definition: url("project://database/Assets/_Project/UI/Fonts/LatoRegularSDF.asset");
+}
+
+.title-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.safe-area {
+    flex-grow: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 72px;
+    padding-bottom: 44px;
+    padding-left: 24px;
+    padding-right: 24px;
+}
+
+.title-header {
+    align-items: center;
+    margin-top: 2px;
+    background-color: rgba(255, 255, 255, 0.0);
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.title-wordmark {
+    -unity-font-definition: url("project://database/Assets/_Project/UI/Fonts/RobotoBoldSDF.asset");
+    font-size: 48px;
+    color: var(--ink-primary);
+    -unity-text-align: middle-center;
+    letter-spacing: 1px;
+    text-shadow: 0px 1px 10px rgba(255, 252, 244, 0.35);
+}
+
+.title-rule {
+    width: 44px;
+    height: 2px;
+    background-color: var(--accent-highlight);
+    margin-top: 8px;
+    margin-bottom: 8px;
+    opacity: 0.9;
+}
+
+.title-subtitle {
+    -unity-font-definition: url("project://database/Assets/_Project/UI/Fonts/RobotoMediumSDF.asset");
+    font-size: 13px;
+    color: var(--ink-primary);
+    opacity: 0.86;
+    letter-spacing: 3px;
+    -unity-text-align: middle-center;
+}
+
+.title-footer {
+    width: 100%;
+    max-width: 332px;
+    align-items: center;
+}
+
+.hamish-greeting {
+    font-size: 13px;
+    color: var(--ink-primary);
+    background-color: var(--surface-hud);
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    border-bottom-left-radius: 14px;
+    border-bottom-right-radius: 14px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-bottom: 14px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    max-width: 310px;
+}
+
+.drawer {
+    width: 100%;
+    background-color: var(--surface-hud);
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-top-color: var(--pill-border);
+    border-right-color: var(--pill-border);
+    border-bottom-color: var(--pill-border);
+    border-left-color: var(--pill-border);
+    padding-top: 14px;
+    padding-bottom: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-bottom: 14px;
+    align-items: center;
+    transition-property: opacity;
+    transition-duration: 160ms;
+}
+
+.drawer--hidden {
+    display: none;
+    opacity: 0;
+}
+
+.drawer-title {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--ink-muted);
+    margin-bottom: 10px;
+    -unity-font-style: bold;
+}
+
+.theme-swatch-row {
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+}
+
+.theme-swatch {
+    width: 46px;
+    height: 46px;
+    border-top-left-radius: 23px;
+    border-top-right-radius: 23px;
+    border-bottom-left-radius: 23px;
+    border-bottom-right-radius: 23px;
+    margin-left: 5px;
+    margin-right: 5px;
+    border-top-width: 2px;
+    border-right-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-top-color: rgba(255, 255, 255, 0.65);
+    border-right-color: rgba(255, 255, 255, 0.65);
+    border-bottom-color: rgba(255, 255, 255, 0.65);
+    border-left-color: rgba(255, 255, 255, 0.65);
+    transition-property: scale;
+    transition-duration: 140ms;
+}
+
+.theme-swatch--active {
+    scale: 1.14 1.14;
+    border-top-width: 3px;
+    border-right-width: 3px;
+    border-bottom-width: 3px;
+    border-left-width: 3px;
+    border-top-color: var(--accent-highlight);
+    border-right-color: var(--accent-highlight);
+    border-bottom-color: var(--accent-highlight);
+    border-left-color: var(--accent-highlight);
+}
+
+.theme-active-name {
+    font-size: 14px;
+    color: var(--ink-primary);
+    margin-top: 10px;
+    -unity-font-style: bold;
+}
+
+.option-row {
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.option-label {
+    font-size: 14px;
+    color: var(--ink-primary);
+    -unity-font-style: bold;
+}
+
+.option-chip {
+    min-height: 36px;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+    border-bottom-left-radius: 18px;
+    border-bottom-right-radius: 18px;
+    background-color: var(--accent-primary);
+    color: var(--accent-primary-ink);
+    border-top-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 0;
+    border-left-width: 0;
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+
+.guide-step {
+    font-size: 13px;
+    color: var(--ink-primary);
+    width: 100%;
+    white-space: normal;
+    margin-bottom: 6px;
+    -unity-text-align: middle-left;
+}
+
+.guide-cta {
+    margin-top: 6px;
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+.primary-pill {
+    -unity-font-definition: url("project://database/Assets/_Project/UI/Fonts/RobotoBoldSDF.asset");
+    width: 236px;
+    height: 60px;
+    border-top-left-radius: 30px;
+    border-top-right-radius: 30px;
+    border-bottom-left-radius: 30px;
+    border-bottom-right-radius: 30px;
+    background-color: var(--accent-primary);
+    color: var(--accent-primary-ink);
+    border-top-width: 1.5px;
+    border-right-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-top-color: var(--pill-border);
+    border-right-color: var(--pill-border);
+    border-bottom-color: var(--pill-border);
+    border-left-color: var(--pill-border);
+    font-size: 21px;
+    -unity-font-style: bold;
+    transition-property: scale, opacity;
+    transition-duration: 140ms;
+}
+
+.primary-pill:hover {
+    scale: 1.02 1.02;
+}
+
+.primary-pill:active {
+    scale: 0.97 0.97;
+    opacity: 0.92;
+}
+
+.link-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-top: 12px;
+    background-color: var(--surface-hud);
+    border-top-left-radius: 22px;
+    border-top-right-radius: 22px;
+    border-bottom-left-radius: 22px;
+    border-bottom-right-radius: 22px;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-top-color: var(--pill-border);
+    border-right-color: var(--pill-border);
+    border-bottom-color: var(--pill-border);
+    border-left-color: var(--pill-border);
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.quiet-link {
+    -unity-font-definition: url("project://database/Assets/_Project/UI/Fonts/RobotoMediumSDF.asset");
+    background-color: rgba(0, 0, 0, 0);
+    border-top-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 0;
+    border-left-width: 0;
+    color: var(--ink-primary);
+    font-size: 15px;
+    min-height: 44px;
+    padding-left: 14px;
+    padding-right: 14px;
+    opacity: 0.9;
+    -unity-font-style: bold;
+}
+
+.quiet-link:active {
+    opacity: 0.55;
+}
+
+.link-dot {
+    color: var(--ink-muted);
+    font-size: 15px;
+    margin-left: 2px;
+    margin-right: 2px;
+}

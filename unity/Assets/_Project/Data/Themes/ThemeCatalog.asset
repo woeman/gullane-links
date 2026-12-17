@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1204289351bf463cb6e0cbce5a71e86, type: 3}
+  m_Name: ThemeCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::GullaneLinks.UI.ThemeCatalogSO
+  themes:
+  - {fileID: 11400000, guid: abe2c1fece23d4d6392d36737c05f938, type: 2}
+  - {fileID: 11400000, guid: 59e3dffad3dd54ecbb94efee1880a239, type: 2}
+  - {fileID: 11400000, guid: 7ed91748c01f04738977a9df46eb5af7, type: 2}
+  - {fileID: 11400000, guid: 32f60138808714868ab56afae6c4ef85, type: 2}
+  - {fileID: 11400000, guid: 09137c4d99f5645e7941e5d63b129cb8, type: 2}
+  defaultThemeId: watercolour
