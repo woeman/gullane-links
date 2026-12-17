@@ -1,0 +1,72 @@
+# Game & interface (src/game, src/ui, src/main.js, index.html, src/style.css)
+
+## Files
+| File | What it does |
+| --- | --- |
+| `src/main.js` | Boot (loading screen, dependency loading), title / setup / settings / profile routing, render loop, audio unlock on first gesture. |
+| `src/game/deps.js` | **Adapter** to the other engineers' modules. Uses `import.meta.glob` so a missing file never breaks the build; each export falls back to `src/game/stubs/` when the real module is missing, fails to load, or lacks the export. Force stubs with `?stubs=world,physics,caddie,audio` (or `?stubs=all`), or permanently via `FORCE_STUB`. `safeCall(name, ...)` calls a real function and falls back to the stub if it throws. |
+| `src/game/stubs/*` | Contract stand-ins: a world built from the real Gullane heightmap with a procedural layout, a kinematic ball model, a few caddie lines, SVG portrait, silent audio. |
+| `src/game/engine.js` | WebGLRenderer (ACES, sRGB, pixel ratio 1.5 on phones / 2 desktop / 1 on low), resize + orientation, environment (sky dome with moving clouds, sun with shadow following the ball, hemisphere light, fog) driven by weather. If the world brings its own lights/sky (`name === 'sky'`), ours are hidden and only weather tweaks are applied. |
+| `src/game/weather.js` | Sunny 2–4 m/s, overcast 4–7, blustery 8–13 with gusts and direction wobble. Lighting hints per weather. Small wind change between holes. |
+| `src/game/session.js` | One round / practice session: the shot state machine `loading → flyover → pass → aim → flight → result → (next turn | holeDone) → roundEnd`, penalties, pick-up caps, stats, practice range & putting green, pause / scorecard / map modals, autosave. |
+| `src/game/round.js` | Round model, honours on the tee, furthest-from-the-hole order, caps (Relaxed par+3, Pro 10), summary for storage. |
+| `src/game/swing.js` | Swing input. Drag: pull down = power (ticks + haptics, 100% mark, up to 105% overswing), flick up through the start point = strike; sideways drift on the flick = accuracy (Relaxed: 8° sweet spot, Pro: 3°); slow flick costs a little power; releasing without a flick, or dragging back to the start, cancels. Meter: tap, tap for power, tap in the green zone. Horizontal drags aim in both styles. |
+| `src/game/camera-rig.js` | Behind-ball (6 m back, 1.65 m up, pitched so the horizon sits ~40% from the top, ~45% on portrait; the ball-visibility rule wins on hilltop tees; putting lower). Low drone tee flyover along `pathPoints` (30-45 m up, looking 60-120 m ahead, sideways drift, pull back, descend into the golfer view). Ball-flight follow that settles on the landing, overhead. Damped, kept above ground, line of sight kept clear. |
+| `src/game/visuals.js` | Ball (scaled with distance so it stays visible) + shadow, aim guide with landing ring, relaxed putt line, pro slope arrows. |
+| `src/game/effects.js` | Fading additive ribbon behind the ball in flight (0.6 at the ball to 0 after 1.5 s; not on putts) and pooled impact particles: sand burst, turf flecks + divot on iron strikes, sea splash ring, morning dew on greens. Preallocated, no per-frame allocation. |
+| `src/game/storage.js` | `gullane.` localStorage wrapper, try/catch everywhere with in-memory fallback. Settings, rounds (max 200), last setup, in-progress round. |
+| `src/game/profile.js` | Per-name PBs (best 18/9, per hole, longest drive), averages, simplified WHS handicap (needs 3 rounds). |
+| `src/game/debug.js` | `window.__golf` (`state`, `autoShot({power, accuracy})`, `skip()`, `setTimeScale(n)`, `start(cfg)`, `deps`) and `?dev=1` FPS counter. |
+| `src/game/golfer.js` | Low-poly golfer (flat cap, jumper, trousers, shoes, club; ~1.1k triangles). Stands at the ball in address facing the aim line, mirrored for left-handed players, jumper colour per player. Backswing follows the drag / meter power, downswing on the strike, holds the follow-through; short pendulum stroke on the green. Hidden when the camera is within 1.1 m. |
+| `src/game/tutorial.js` | "Lesson with Hamish": range then putting green, driven by the caddie's `TUTORIAL_STEPS`. Highlights the control for each step (pulse ring; the card moves aside if it would cover it), waits for the action through `session.on(fn)` events (`aim`, `club`, `swing`, `shotDone`, `map`, `camera`, `scorecard`), praises, moves on. Skip at any time. Completion is stored as `gullane.tutorialDone`. Offered once on first launch (`gullane.lessonOffered`), and from the title and setup screens. |
+| `src/ui/*` | DOM helpers + inline SVG icons, HUD, scorecard (circles/squares, paper texture), menus/modals/pass-and-play. |
+| `src/ui/art.js` | All procedural menu art (inline SVG + CSS animation): parallax golden-hour title scene, dawn loading scene, per-screen headers (setup tee box, settings green with pin, profile clubhouse with smoke, round-end sunset), mode / difficulty / weather card art, tee markers, crest (crossed clubs + thistle, generic, not any real club's), confetti. Animations pause when the tab is hidden and are disabled under `prefers-reduced-motion`. |
+| `src/ui/art-slots.js` | Optional PNG overrides (see below). |
+
+## Art slots
+Drop a PNG into `public/art/<slot>.png` (served as `./art/<slot>.png`) and it replaces the procedural art for that slot.
+The file list is read by Vite at dev/build time (`import.meta.glob` in `src/ui/art-slots.js`), so missing files are never fetched
+and never log a 404; in a production build the PNGs present are inlined. Restart the dev server after adding a file.
+
+| Slot | Replaces |
+| --- | --- |
+| `title` | Title screen scene (laid over the SVG) |
+| `loading` | Loading screen scene |
+| `menu-setup`, `menu-settings`, `menu-profile` | Header illustration of those screens |
+| `mode-full18`, `mode-front9`, `mode-back9`, `mode-quick3`, `mode-range`, `mode-putting` | Mode card art (160x90 aspect) |
+| `weather-sunny`, `weather-overcast`, `weather-blustery` | Weather card art (160x90 aspect) |
+| `round-end` | Round-end header illustration |
+| `caddie-neutral`, `caddie-happy`, `caddie-delighted`, `caddie-thinking`, `caddie-wince`, `caddie-laughing` | Hamish's portrait per mood (passed to the caddie module's `setPortraitImages`) |
+
+## Courses, players, first round
+- The course picker lists `src/courses/index.js`. No. 2 has a "New" badge. Tees come from `course.teeSets`, each with its total yardage. Handicap differentials use `course.ratings[teeSet]`. Bests, averages and recent rounds in the profile are per course; the handicap index uses rounds on every course. The scorecard header shows the course, tees and CR/SR.
+- Player 1 defaults to "Colin" on first run. The title screen shows Hamish's `caddie.greeting({ playerName, lastRound })`, with a local fallback line.
+- During a player's first real round (no saved rounds), `caddie.firstTimeTip(event)` lines are queued after Hamish's reaction: teeShot, fairway, rough, deepRough, bunker, gorse, penalty, green, putt, threePutt, wind, birdie. `gullane.firstRoundDone` is set at the end of that round.
+- A real world that throws while building shows a "The course would not load" screen with Try again / Main menu. It no longer silently swaps in the stub course. In dev, `?stubfallback=1` restores the old fallback.
+
+## Time of day
+Setup offers Morning / Afternoon / Golden evening (default afternoon; evening is badged "Best light"). The choice is saved
+in `lastSetup` and the round snapshot, passed to the world as `buildCourseWorld(..., { timeOfDay })` and re-applied
+with `world.setTimeOfDay(name, { instant: true })`. Practice areas use the last setup choice. When the world animates
+its own weather, `toneMappingExposure` stays at 1.0 (the post chain grades from there).
+
+## Swing input notes
+- Pull length for 100% is a third of the screen height, capped to the room below the thumb (at least 48 to 70 px), so landscape phones can always reach full power.
+- Strike: a fast upward flick (> 350 px/s, or a 16 px jump between events), or pushing back up past the start point by 18 px (slow thumbs; the swing starts from where the pull turned round, and the slow tempo costs a little power). A quick flick that only shows up in the release event also counts. Releasing near the start ring cancels ("Release to cancel" is shown).
+- Feedback: a tick sound and haptic every 10%, a stronger haptic and click at 100%, a red OVERSWING label past 100%, a double-pulse haptic and a short camera dolly on a pure strike (|accuracy| < 0.06, power > 0.55).
+
+## Performance
+- 'auto' quality: low on touch devices or small screens, medium on desktop. After a slow session the world starts on low (`gullane.perfHint`).
+- Dynamic resolution (`src/main.js` `perfWatch`): if frames average over 40 ms for 3 s, the pixel ratio steps down (x0.85, x0.7, x0.6). After that, post-processing and shadows are switched off. Hitches over 250 ms and hidden tabs are ignored, and the loop does nothing while the tab is hidden.
+- The camera rig, flight playback and tracer reuse vectors. The tracer geometry is rebuilt every third trail point.
+
+## Testing
+`npx vite --port 5172` and then the Playwright scripts in `/tmp/claude-0/gameplay/`:
+- `smoke.cjs` and `practice.cjs`
+- `playtest.cjs`: full rounds with a human-like input model (pt-driver.js); env PROFILES, ROUNDS, COURSE, HOLESMODE; `analyze.py` turns the JSON into a per-hole table
+- `tutorial.cjs`, `swingfeel.cjs` and `ballvis.cjs`
+- `p-cam.js` and `p-tees.js` via `probe.cjs`
+
+`window.__golf.setNoRender(true)` skips rendering for fast headless runs.
+The dev server reloads whenever another engineer saves a file, so for tests a second server without HMR is handy:
+`npx vite --config /tmp/claude-0/gameplay/vite.test.config.mjs` (port 5173, `hmr: false`).
