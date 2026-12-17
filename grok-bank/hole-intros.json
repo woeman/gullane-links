@@ -1,0 +1,128 @@
+[
+  {
+    "hole": 1,
+    "name": "The First Light",
+    "par": 4,
+    "caption": "The painted map opens on a quiet fairway of pale turf, where marram grass bows to the first sea wind and larks rise above the nearest dunes. Bunkers wait like soft shadows beyond the opening stroke, and the Firth of Forth glints far off as the round begins.",
+    "tip": "Smooth swing to start; the fairway is wide and kind."
+  },
+  {
+    "hole": 2,
+    "name": "Windygate Rise",
+    "par": 4,
+    "caption": "The path climbs between low dunes where marram grass whistles under a rising sea wind. Larks scatter as the ball climbs, and distant bunkers mark the edge of the fairway. Beyond them the Firth of Forth begins to show its broad blue stroke across the painted map.",
+    "tip": "Club up for the uphill second; let the wind do less work."
+  },
+  {
+    "hole": 3,
+    "name": "The Sea Hollow",
+    "par": 5,
+    "caption": "A long valley opens between rolling dunes, the marram grass pale against darker hollows. Sea wind sweeps the length of the hole while larks call overhead. Bunkers lie in wait for the bold, and far beyond the green the Firth of Forth stretches like a wash of blue paint.",
+    "tip": "Lay up short of the cross bunkers and trust the third."
+  },
+  {
+    "hole": 4,
+    "name": "Marram Island",
+    "par": 3,
+    "caption": "A short island of green sits ringed by sand, the marram grass standing like painted strokes around its edge. Sea wind tugs at every shot while larks hang above the dunes. The Firth of Forth glints beyond, and the bunkers hold the green like a quiet harbour.",
+    "tip": "Middle of the green is enough; short leaves a simple chip."
+  },
+  {
+    "hole": 5,
+    "name": "Lark's Climb",
+    "par": 4,
+    "caption": "The fairway climbs through dunes where larks rise on the sea wind. Marram grass bends along the edges as bunkers guard the rising line. From the higher ground the Firth of Forth opens wider, a broad painted wash of blue beyond the next rise.",
+    "tip": "Take one more club for the uphill approach and commit."
+  },
+  {
+    "hole": 6,
+    "name": "Roundel Crown",
+    "par": 4,
+    "caption": "A short rise ends on a high green set among dunes, marram grass framing the crown. Sea wind moves freely here while larks wheel above. Bunkers sit just short of the green, and the Firth of Forth spreads out behind like the edge of a finished map.",
+    "tip": "Position off the tee; a full wedge beats a long club."
+  },
+  {
+    "hole": 7,
+    "name": "Forth Vista",
+    "par": 4,
+    "caption": "From the hilltop the painted map opens wide: dunes fall away, marram grass ripples under sea wind, and larks lift into the light. Bunkers mark the downhill line toward the green, while the Firth of Forth fills the horizon with blue water and distant hills.",
+    "tip": "Enjoy the view, then let the downhill run do the work."
+  },
+  {
+    "hole": 8,
+    "name": "King's Descent",
+    "par": 4,
+    "caption": "The fairway runs down between dunes toward the sea, marram grass pale along the edges. Sea wind follows the ball while larks call from the higher ground. Bunkers wait in the landing areas, and the Firth of Forth grows larger with every step down the slope.",
+    "tip": "Land the approach short; the downwind will carry it on."
+  },
+  {
+    "hole": 9,
+    "name": "Corbie's Turn",
+    "par": 3,
+    "caption": "A short hole turns toward the dunes, where marram grass stands against the sea wind. Larks hang above the green while bunkers guard its edges. The Firth of Forth lies just beyond, its blue edge closing the front nine like a painted border on the map.",
+    "tip": "Extra club into the breeze; short is never kind here."
+  },
+  {
+    "hole": 10,
+    "name": "Knowe of Wind",
+    "par": 4,
+    "caption": "The back nine opens on a long fairway climbing a low knowe among the dunes. Marram grass bends under a fresh sea wind as larks rise and settle. Bunkers mark the drive zone, and the Firth of Forth remains visible beyond the next ridge of the painted map.",
+    "tip": "Drive to the centre and accept a long second into the wind."
+  },
+  {
+    "hole": 11,
+    "name": "Maggie's Loop",
+    "par": 4,
+    "caption": "The line loops down toward the dunes and the shore, marram grass rippling in the sea wind. Larks call from the higher ground while bunkers wait for the bold drive. The Firth of Forth lies close now, its edge washing the lower reaches of the painted course.",
+    "tip": "Play it as a three-shotter if needed; the slope helps."
+  },
+  {
+    "hole": 12,
+    "name": "Valley of Geese",
+    "par": 5,
+    "caption": "A long valley opens between high dunes, marram grass pale in the hollows. Sea wind swirls along the floor while larks and distant geese share the air. Bunkers guard the lay-up, and beyond the green the Firth of Forth stretches wide under a high painted sky.",
+    "tip": "Three solid shots; the wind in the valley is changeable."
+  },
+  {
+    "hole": 13,
+    "name": "Dune Crossing",
+    "par": 3,
+    "caption": "A short shot crosses between dunes where marram grass stands thick under the sea wind. Larks rise as the ball flies, and bunkers ring the green like soft painted shadows. The Firth of Forth glints just beyond, close enough to catch the light on every wave.",
+    "tip": "Take enough club and aim for the heart of the green."
+  },
+  {
+    "hole": 14,
+    "name": "Shelterless Rise",
+    "par": 4,
+    "caption": "The path turns for home along a rising fairway edged by dunes and marram grass. Sea wind finds every shot while larks wheel overhead. Bunkers mark the approach, and the Firth of Forth begins to fall behind as the painted map turns inland once more.",
+    "tip": "A low running second works well; bail short rather than long."
+  },
+  {
+    "hole": 15,
+    "name": "Pumphouse Reach",
+    "par": 5,
+    "caption": "The longest stretch of the map runs between dunes where marram grass bends under steady sea wind. Larks call from the rough while bunkers lie scattered along the way. Far behind, the Firth of Forth remains a blue band across the horizon of the painted course.",
+    "tip": "Three measured blows; keep the ball in the short grass."
+  },
+  {
+    "hole": 16,
+    "name": "Traprain's Edge",
+    "par": 3,
+    "caption": "A short hole stands near the edge of the dunes, marram grass framing the green under a cross sea wind. Larks hang above the sand while bunkers guard the landing. Beyond the green the Firth of Forth still shows, and inland the old hills close the painted view.",
+    "tip": "Club up if the wind is against; short leaves a hard chip."
+  },
+  {
+    "hole": 17,
+    "name": "Hilltop Run",
+    "par": 4,
+    "caption": "One last climb reaches the high ground among the dunes, where marram grass stands against the sea wind. Larks rise as the ball runs down the far side. Bunkers mark the landing, and the Firth of Forth opens one final time across the painted map before the descent.",
+    "tip": "The downhill run is free; land the approach well short."
+  },
+  {
+    "hole": 18,
+    "name": "Kirklands Home",
+    "par": 4,
+    "caption": "The map closes on a fairway returning toward the village, dunes and marram grass falling behind. Sea wind follows the last shots while larks settle into the rough. Bunkers guard the final green, and the Firth of Forth fades to a distant blue stroke as the round ends.",
+    "tip": "Smooth finish; the clubhouse is watching from the village."
+  }
+]
