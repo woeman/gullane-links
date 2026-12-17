@@ -1,0 +1,468 @@
+{
+  "caddieName": "Hamish",
+  "moods": [
+    "neutral",
+    "happy",
+    "delighted",
+    "thinking",
+    "wince",
+    "laughing"
+  ],
+  "clubNames": {
+    "DR": "driver",
+    "3W": "3-wood",
+    "5W": "5-wood",
+    "7W": "7-wood",
+    "2H": "2-hybrid",
+    "3H": "3-hybrid",
+    "4H": "4-hybrid",
+    "5H": "5-hybrid",
+    "3I": "3-iron",
+    "4I": "4-iron",
+    "5I": "5-iron",
+    "6I": "6-iron",
+    "7I": "7-iron",
+    "8I": "8-iron",
+    "9I": "9-iron",
+    "PW": "pitching wedge",
+    "GW": "gap wedge",
+    "AW": "gap wedge",
+    "SW": "sand wedge",
+    "LW": "lob wedge",
+    "PT": "putter"
+  },
+  "pools": {
+    "introHeader": [
+      "The {nth}, {holeName}. {yds} yards, par {par}.",
+      "{holeName}, the {nth}. Par {par}, {yds} yards.",
+      "Right, the {nth}: {holeName}. {yds} yards, par {par}.",
+      "On to the {nth}, {holeName}. Par {par} and {yds} yards.",
+      "Here we are, {name}. The {nth}, {holeName}, {yds} yards."
+    ],
+    "introHeaderFirst": [
+      "Here we go, the 1st. {yds} yards, par {par}.",
+      "The opening hole. Par {par}, {yds} yards.",
+      "Right, {name}, the 1st. {yds} yards, par {par}.",
+      "First tee! {yds} yards, par {par}."
+    ],
+    "introWeather": {
+      "sunny": [
+        "Bonnie day for it, {name}.",
+        "Sun on our backs. Cannae ask for more.",
+        "Braw day to be on the links.",
+        "Not a cloud over the Forth. Lovely."
+      ],
+      "overcast": [
+        "Bit dreich, but we've seen worse.",
+        "Grey old sky. Nae bother, the greens dinnae mind.",
+        "A wee bit dreich today, {name}. Keep the swing warm.",
+        "Typical East Lothian sky. Proper golfing weather."
+      ],
+      "blustery": [
+        "Blowing a hoolie, so keep it low.",
+        "Hold on to your bunnet, it's a wild one.",
+        "Proper links wind today. Swing easy, it'll do the rest.",
+        "Breezy! This is what the game was made for."
+      ]
+    },
+    "windCalm": [
+      "Barely a breath of wind. Just play the yardage.",
+      "Calm as ye like. Rare as hen's teeth on a links!",
+      "Hardly any wind to speak of. Lovely.",
+      "Flag's hanging limp. No excuses today, eh?"
+    ],
+    "windHead": [
+      "About {mph} mph, {wind}. Club up and swing smooth.",
+      "{Wind}, about {mph} mph. Take more club, dinnae force it.",
+      "Wind's {wind}, {mph} mph or so. Keep it low and take an extra club.",
+      "That's {mph} mph {wind}. Hit it hard and it'll just balloon. More club, easy swing.",
+      "{mph} mph {wind}. Grip down, take one more, and punch it."
+    ],
+    "windTail": [
+      "About {mph} mph, {wind}. Club down, it'll fly.",
+      "{Wind}, {mph} mph. Ball will release on landing, mind.",
+      "Lovely, {mph} mph {wind}. Less club, and allow for the run.",
+      "{mph} mph {wind}. It'll go further than ye think.",
+      "Wind's {wind} at {mph} mph. Land it short and let it roll on."
+    ],
+    "windCross": [
+      "About {mph} mph, {wind}. Aim a wee bit {aimSide} and let it drift back.",
+      "{Wind}, {mph} mph. Start it {aimSide} of the target.",
+      "Crosswind, {mph} mph {wind}. Aim off {aimSide}, trust it.",
+      "{mph} mph {wind}. Hold it against the wind, start it {aimSide}."
+    ],
+    "windStrongExtra": [
+      "It's a big one, mind.",
+      "Proper wind, that.",
+      "That's a two-club wind, easy.",
+      "Hold on tight."
+    ],
+    "adviceStraight": [
+      "{yds} yards. The {club} should do it nicely.",
+      "{yds} to the pin. {Club}, nice and smooth.",
+      "I make it {yds} yards. That's a {club} for you.",
+      "{yds} yards. {Club}, and pick your spot.",
+      "Aye, {yds}. The {club}'s your friend here.",
+      "{yds} yards. {Club}. Nothing fancy, just a good rhythm."
+    ],
+    "advicePlaysLonger": [
+      "{yds} yards but playing more like {plays}. The {club}.",
+      "It's {yds} on the card, playing {plays}. {Club}, swing easy.",
+      "{yds} yards, plays {plays} with all that. The {club}, and dinnae force it.",
+      "Call it {plays} yards, no' {yds}. That's the {club}."
+    ],
+    "advicePlaysShorter": [
+      "{yds} yards, but it'll play about {plays}. The {club}.",
+      "{yds} on the card, plays {plays}. {Club}, and let it run.",
+      "Plays shorter, about {plays}. Take the {club}.",
+      "{yds} yards, playing {plays}. {Club}, land it short."
+    ],
+    "reasonInto": [
+      "Wind's against ye, so club up.",
+      "Into the breeze, so more club.",
+      "The breeze will knock it down a touch."
+    ],
+    "reasonHelp": [
+      "Wind's helping, so club down.",
+      "Breeze behind, it'll carry.",
+      "Wind's with us, so less club."
+    ],
+    "reasonUphill": [
+      "Uphill, so it plays longer.",
+      "It's up the hill, so a wee bit more.",
+      "Uphill shot, take a touch more club."
+    ],
+    "reasonDownhill": [
+      "Downhill, so it plays shorter.",
+      "Down the hill, it'll drop and run.",
+      "Downhill, so a club less."
+    ],
+    "aimOff": [
+      "Aim {aim} yards {aimSide}.",
+      "Start it {aim} yards {aimSide} of the flag.",
+      "Allow {aim} yards {aimSide} for the wind."
+    ],
+    "lieRough": [
+      "From the rough it can jump out with no spin, so allow for run.",
+      "Rough lie. Firm grip, steeper swing.",
+      "Out the rough it'll fly a bit and run. Land it short."
+    ],
+    "lieDeep": [
+      "Deep stuff. Wedge it back to the fairway, no heroics.",
+      "Thick lie. Just get it out to the short grass.",
+      "In that jungle, take your medicine. Back to the fairway."
+    ],
+    "lieBunker": [
+      "Revetted face. Open the face, splash the sand.",
+      "Pot bunker. Splash out, sideways if need be.",
+      "Take your medicine here. Sand wedge, open the face, get it out.",
+      "Hit the sand two inches behind and follow through."
+    ],
+    "hazardNote": [
+      "Mind the {hazard} at about {hyds} yards.",
+      "There's {aHazard} out at {hyds}. Keep clear.",
+      "Watch for the {hazard}, {hyds} yards out."
+    ],
+    "teeDriver": [
+      "Driver, and give it a lash. {yds} yards to the pin.",
+      "{yds} yards. Driver, nice tempo, find the short grass.",
+      "Big stick, {name}. Smooth, mind, no' a hit.",
+      "Driver it is. Pick a target and commit."
+    ],
+    "greenStraight": [
+      "{feet} feet. Dead straight, I think. Just hit your line.",
+      "Nae borrow on that. {feet} feet, straight in.",
+      "It's straight, {feet} feet. Firm, centre cup.",
+      "I cannae see any break. {feet} feet, roll it in."
+    ],
+    "greenBreak": [
+      "{feet} feet. Borrow {cups} on the {aimSide}.",
+      "I see it breaking {breakDir}. Aim {cups} {aimSide}.",
+      "{feet} feet, moves {breakDir}. Start it {cups} out on the {aimSide}.",
+      "Borrow {cups} on the {aimSide}, {feet} feet.",
+      "Just inside {cups} on the {aimSide}, I'd say. {feet} feet."
+    ],
+    "greenBigBreak": [
+      "Big swinger, this. Borrow {cups} on the {aimSide}, maybe more.",
+      "Lot of break, moving {breakDir}. Aim well {aimSide}, {cups} out.",
+      "That's a proper links putt. Play {cups} {aimSide} and let the slope do it."
+    ],
+    "greenUphill": [
+      "Uphill, so give it a wee rap.",
+      "Uphill. Dinnae leave it short!",
+      "Up the slope, so be firm.",
+      "Uphill. Hit it to a foot past."
+    ],
+    "greenDownhill": [
+      "Downhill, so just a touch.",
+      "Downhill and quick. Gentle, now.",
+      "Downhill. Breathe on it.",
+      "Slippy downhill. Just let it trickle."
+    ],
+    "greenLong": [
+      "Long one. Just get it close, two putts is braw.",
+      "Lag it up to a tap-in, that's the job.",
+      "Think about the pace more than the line."
+    ],
+    "greenShort": [
+      "Tiddler. Knock it in.",
+      "Short one, {feet} feet. Firm and centre.",
+      "Just {feet} feet. Firm, don't baby it."
+    ],
+    "greatDrive": [
+      "Oh, what a strike! {total} yards down the middle.",
+      "Get in! That's {total} yards and bang on the fairway.",
+      "Pure! {total} yards. They'll hear that one in Edinburgh.",
+      "Braw drive, {name}! {total} yards and on the short grass.",
+      "Now THAT is a golf shot. {total} yards, sitting pretty.",
+      "Ye've been practising! {total} yards, lovely."
+    ],
+    "fairwayDrive": [
+      "Fairway. That'll do nicely.",
+      "Right down the middle. Lovely.",
+      "On the short grass, {total} yards. Good start.",
+      "Fairway found. That's half the battle on a links.",
+      "Nice and safe. {pin} yards left.",
+      "In the fairway. Bonnie."
+    ],
+    "fairway": [
+      "Fairway. Good shot.",
+      "Short grass, {pin} to go. Nice.",
+      "That's sitting lovely on the fairway.",
+      "Good, on the fairway. {pin} yards from here.",
+      "Tidy. {pin} left to the flag.",
+      "Lovely. Nae bother at all."
+    ],
+    "rough": [
+      "Just in the light rough. Nae bother.",
+      "Bit of rough, but ye can play from there.",
+      "Rough, but a decent lie, I think.",
+      "Just off the fairway. {pin} yards, still in it.",
+      "Light rough. We've had worse lies at the bar.",
+      "Cheeky wee bounce into the rough. Plenty of golf left."
+    ],
+    "deepRough": [
+      "Ooft, in the long stuff. Wedge it out and we're fine.",
+      "Into the deep rough. Take your medicine, back to the fairway.",
+      "That marram grass is thick. Just get it back in play.",
+      "In the dunes. Happens to the best of them.",
+      "Ah, the jungle. Find it, and wedge it out. No harm done.",
+      "Bit of a hike, that. We'll get it out, dinnae fret."
+    ],
+    "bunker": [
+      "Pot bunker. Revetted face, so take your medicine.",
+      "In the sand. Splash out sideways if need be.",
+      "Ah, a wee pot bunker. Open the face and splash it out.",
+      "Sand. Those faces are steep, so just get it out.",
+      "Found one of the pots. Everyone does here, dinnae worry.",
+      "Bunker. Sand wedge, open face, nice follow-through."
+    ],
+    "gorse": [
+      "Into the gorse, I'm afraid. Lovely yellow flowers, terrible lie.",
+      "Gorse. We'll take a drop and carry on.",
+      "That's the gorse. Prickly stuff. Let's move on.",
+      "Ach, the jaggy bushes. Never mind, next one's better.",
+      "Gorse has swallowed it. It happens on every links."
+    ],
+    "beach": [
+      "On the beach! Lovely day for a paddle. Penalty drop, I'm afraid.",
+      "That's found the sand by the sea. One-shot penalty.",
+      "The beach! It's bonnie down there, but it costs a shot.",
+      "Over the dunes onto the beach. Penalty, then we go again."
+    ],
+    "sea": [
+      "Into the Firth! The fish will be pleased. Penalty drop.",
+      "Splash. That's the sea, so it's a penalty.",
+      "Gone for a swim, that one. One-shot penalty and carry on.",
+      "In the water. Ach well, the seals need balls too."
+    ],
+    "oob": [
+      "Out of bounds, I'm afraid. Stroke and distance.",
+      "That's out. Reload, and just a smooth one this time.",
+      "Over the boundary. Deep breath, same again but straighter."
+    ],
+    "path": [
+      "On the path. Ye'll get a free drop off that.",
+      "Path. Free relief, nae bother."
+    ],
+    "mishit": [
+      "Ooft, caught it a wee bit thin. Shake it off.",
+      "Not the best contact, but it's still in play.",
+      "Ah, it didnae quite come off. Next one, eh?",
+      "Even Tom Morris topped a few. Go again.",
+      "Bit heavy, that. Never mind, we're still moving forward."
+    ],
+    "greenHit": [
+      "On the green! {feet} feet for a birdie chance.",
+      "Green in one piece. Good shot.",
+      "Putting surface. Braw.",
+      "That's on. {feet} feet away, nice.",
+      "Lovely, on the dance floor.",
+      "On the green. That's the job done."
+    ],
+    "greenHitNoBirdie": [
+      "On the green. Good shot.",
+      "Putting surface. Braw.",
+      "That's on. {feet} feet away.",
+      "On the dance floor, nice."
+    ],
+    "fringe": [
+      "Just on the fringe. Ye can putt that.",
+      "Fringe. Putter's the play from there.",
+      "Just off the edge. Nearly!"
+    ],
+    "closeToPin": [
+      "Oh, stiff! {feet} feet. Shot!",
+      "What a shot! That's {feet} feet. Tap-in territory.",
+      "Look at that! {feet} feet from the stick.",
+      "Get in there! Ye could reach that from here.",
+      "Inside {feet} feet. Shot of the day, that.",
+      "Pin high and {feet} feet. Magic!"
+    ],
+    "holedOut": [
+      "IT'S GONE IN! Holed it from {total} yards!",
+      "In the hole! Ye beauty! What a shot!",
+      "Get in! Holed out! I'm speechless.",
+      "Did that just... it did! In the cup! Magic!",
+      "They'll be talking about that one in the clubhouse!"
+    ],
+    "ace": [
+      "HOLE IN ONE! Oh my word, a hole in one!",
+      "ACE! I've gone all wobbly. A hole in one!",
+      "It's in! First bounce, in the cup! Ye're buying the bar!",
+      "A hole in one at Gullane! Frame that scorecard!"
+    ],
+    "puttMade": [
+      "In it goes! Good putt.",
+      "Centre cup. Lovely.",
+      "Dropped! Nicely done.",
+      "Never in doubt. Well, maybe a wee bit.",
+      "In the hole. Lovely stroke.",
+      "Rattled in. Braw."
+    ],
+    "puttMadeLong": [
+      "From {rollFeet} feet! What a putt!",
+      "Long way, that! Holed it! Ye beauty!",
+      "Down it goes from miles away! Brilliant!",
+      "Holed the long one! That's a clubhouse story."
+    ],
+    "tapIn": [
+      "Tap-in. Nae bother.",
+      "In. Easy.",
+      "That's the tidy-up done."
+    ],
+    "puttMissed": [
+      "Just missed. {feet} feet left.",
+      "Good effort. {feet} feet coming back.",
+      "Ooh, so close! {feet} feet.",
+      "Good line, wee bit firm. {feet} feet.",
+      "Not quite. Plenty of time, {feet} feet.",
+      "Lipped out! Cruel game."
+    ],
+    "puttMissedClose": [
+      "Close! Tap that in.",
+      "Dead weight, just missed. Tap-in left.",
+      "Nearly! Leave it for the tidy-up.",
+      "Good putt, just shaved the hole."
+    ],
+    "threePutt": [
+      "Ach, these greens are slippy. We'll get the next one.",
+      "Tricky wee green. It's happened to us all.",
+      "Three putts, but nae bother. Shake it off.",
+      "The greens are tough here. Fresh start on the next tee."
+    ],
+    "albatross": [
+      "An albatross! I've no' seen one of those in years!",
+      "Albatross! Three under! I need a wee sit down."
+    ],
+    "eagle": [
+      "Eagle! Two under! Brilliant golf, {name}!",
+      "An eagle! That's a braw bit of golf.",
+      "Eagle! I'm telling everyone in the clubhouse."
+    ],
+    "birdie": [
+      "Birdie! Lovely golf, {name}.",
+      "One under. That's a birdie, well played!",
+      "Birdie! The gulls are singing for ye.",
+      "Braw birdie, that.",
+      "Birdie! Keep that going.",
+      "That's a birdie. Smashing."
+    ],
+    "par": [
+      "Par. Solid golf.",
+      "A par at Gullane is never a bad score.",
+      "Par, nice and tidy, {name}.",
+      "Par. On we go.",
+      "That's a par. Steady as ye like.",
+      "Regulation par. Lovely."
+    ],
+    "bogey": [
+      "Bogey. Nae bother, plenty of holes left.",
+      "Bogey. The course wins that one, we'll get it back.",
+      "Just the one over. Shake it off.",
+      "Bogey, but honestly, a decent one.",
+      "One over. The next tee's a fresh start."
+    ],
+    "double": [
+      "Double. These links bite sometimes.",
+      "A wee bit of a struggle, that one. Forget it.",
+      "Ach, double. We'll win the next one.",
+      "That hole had your number. Next!"
+    ],
+    "worse": [
+      "Well, that one's in the past now. Fresh start.",
+      "Not our hole, that. On to the next.",
+      "Every golfer has one like that. Even the pros.",
+      "Let's pretend that never happened, eh?"
+    ],
+    "ace_hole": [
+      "A hole in one! Frame that scorecard!",
+      "Ace! Drinks are on you, {name}!"
+    ],
+    "summaryGreat": [
+      "Under par at Gullane! That's a round to remember.",
+      "What a round! {total} shots, {toPar}. Braw golf.",
+      "Under par! You've earned your dinner, {name}."
+    ],
+    "summaryGood": [
+      "Lovely round. {total} shots, {toPar}.",
+      "{total} shots, {toPar}. Plenty to be proud of.",
+      "A good, steady round, {name}. {total} shots."
+    ],
+    "summaryOk": [
+      "{total} shots. Some good stuff in there, {name}.",
+      "Not bad at all on a links, {total} shots.",
+      "{total} shots. Grand day out on the hill."
+    ],
+    "summaryTough": [
+      "Tough day, but ye kept smiling. That's golf.",
+      "{total} shots. The links won today, we'll have it next time.",
+      "The scenery was braw, even when the golf wasnae. We'll go again soon."
+    ],
+    "statPutts": [
+      "Only {putts} putts. Lovely touch.",
+      "Putter was hot, {putts} putts."
+    ],
+    "statFairways": [
+      "{fw} fairways. Lovely driving.",
+      "Hit {fw} fairways. Grand."
+    ],
+    "statGir": [
+      "{gir} greens in regulation. Smashing."
+    ],
+    "statBirdies": [
+      "{birdies} birdies in there too!",
+      "And {birdies} birdies. Braw."
+    ],
+    "statPenaltyFree": [
+      "And not a single penalty.",
+      "Clean card, no penalties."
+    ],
+    "summaryClose": [
+      "Thanks for the company.",
+      "Pleasure to caddie for ye.",
+      "Same time next week?",
+      "Let's get a cup of tea."
+    ]
+  }
+}

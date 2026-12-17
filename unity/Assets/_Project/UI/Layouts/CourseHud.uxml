@@ -1,0 +1,124 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="hud-root" class="hud-root" picking-mode="Ignore">
+        <ui:VisualElement name="hud-safe" class="hud-safe" picking-mode="Ignore">
+            <!-- Top Row: Hole Goal + Wind/Menu -->
+            <ui:VisualElement class="top-bar" picking-mode="Ignore">
+                <ui:VisualElement class="glass-pill hole-pill">
+                    <ui:Label name="hole-title" text="Hole 1 · The First" class="hole-title" />
+                    <ui:Label name="hole-meta" text="Par 4 · Shot 1 · Even" class="hole-meta" />
+                    <ui:Label name="distance-goal" text="287 yds to pin" class="distance-goal" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="top-right-col" picking-mode="Ignore">
+                    <ui:VisualElement class="top-icon-row">
+                        <ui:Button name="btn-card" text="Card" class="mini-pill" />
+                        <ui:Button name="btn-themes" text="Themes" class="mini-pill" />
+                        <ui:Button name="btn-menu" text="Menu" class="mini-pill" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="glass-pill wind-pill" picking-mode="Ignore">
+                        <ui:Label name="wind-label" text="Wind 6 mph" class="wind-label" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Mid Toast Banner (Pure Strike / Shot Distance / Lip-out) -->
+            <ui:VisualElement name="callout-wrap" class="callout-wrap callout--hidden" picking-mode="Ignore">
+                <ui:Label name="callout-title" text="PURE STRIKE!" class="callout-title" />
+                <ui:Label name="callout-sub" text="242 yds" class="callout-sub" />
+            </ui:VisualElement>
+
+            <!-- Bottom Thumb Zone -->
+            <ui:VisualElement name="bottom-zone" class="bottom-zone" picking-mode="Ignore">
+                <!-- Mid-round 5-Theme Picker Drawer -->
+                <ui:VisualElement name="hud-theme-drawer" class="hud-drawer hud-drawer--hidden">
+                    <ui:Label text="SWITCH THEME" class="drawer-head" />
+                    <ui:VisualElement name="hud-swatch-row" class="swatch-row" />
+                    <ui:Label name="hud-theme-name" text="East Lothian Watercolour" class="theme-label" />
+                </ui:VisualElement>
+
+                <!-- Hamish Caddie One-Liner -->
+                <ui:VisualElement name="hamish-bar" class="hamish-bar">
+                    <ui:Label name="hamish-badge" text="H" class="hamish-badge" />
+                    <ui:Label name="hamish-text" text="First tee, Colin! Smooth swing and we're away." class="hamish-text" />
+                </ui:VisualElement>
+
+                <!-- Simple Guide Hint -->
+                <ui:Label name="guide-hint" text="Drag course to aim  ·  Hold Swing to target &amp; release" class="guide-hint" picking-mode="Ignore" />
+
+                <!-- Power Bar with Target Sweet Spot -->
+                <ui:VisualElement name="power-bar-wrap" class="power-bar-wrap" picking-mode="Ignore">
+                    <ui:VisualElement class="power-track" picking-mode="Ignore">
+                        <ui:VisualElement name="power-target-zone" class="power-target-zone" picking-mode="Ignore" />
+                        <ui:VisualElement name="power-fill" class="power-fill" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:Label name="power-readout" text="Target: 88%" class="power-readout" picking-mode="Ignore" />
+                </ui:VisualElement>
+
+                <!-- One-Thumb Club + Swing Controls -->
+                <ui:VisualElement name="controls-row" class="controls-row">
+                    <ui:VisualElement class="club-stepper">
+                        <ui:Button name="btn-club-prev" text="‹" class="step-btn" />
+                        <ui:VisualElement class="club-info" picking-mode="Ignore">
+                            <ui:Label name="club-name" text="Driver" class="club-name" />
+                            <ui:Label name="club-sub" text="230 yds · Hamish's Pick" class="club-sub" />
+                        </ui:VisualElement>
+                        <ui:Button name="btn-club-next" text="›" class="step-btn" />
+                    </ui:VisualElement>
+                    <ui:Button name="btn-swing" text="Hold to Swing" class="swing-pill" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Hole Complete Celebration Overlay -->
+        <ui:VisualElement name="hole-complete-modal" class="modal-backdrop modal--hidden">
+            <ui:VisualElement class="modal-card">
+                <ui:Label name="hc-badge" text="BIRDIE!" class="modal-kicker" />
+                <ui:Label name="hc-score" text="3 strokes on Hole 1" class="modal-title" />
+                <ui:Label name="hc-quote" text="Birdie, Colin! That's the golfer I heard about!" class="modal-quote" />
+                <ui:VisualElement class="modal-actions">
+                    <ui:Button name="btn-replay-shot" text="Watch Best Shot" class="secondary-btn" />
+                    <ui:Button name="btn-next-hole" text="Next Hole" class="primary-btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Round Complete / Scorecard Overlay -->
+        <ui:VisualElement name="round-end-modal" class="modal-backdrop modal--hidden">
+            <ui:VisualElement class="modal-card">
+                <ui:Label text="ROUND COMPLETE" class="modal-kicker" />
+                <ui:Label name="re-total" text="11 strokes (-1)" class="modal-title" />
+                <ui:Label name="re-stats" text="Longest drive: 248 yds  ·  Putts: 4" class="modal-sub" />
+                <ui:Label name="re-quote" text="Grand round, Colin. Same time next week?" class="modal-quote" />
+                <ui:VisualElement class="modal-actions">
+                    <ui:Button name="btn-play-again" text="Play Again" class="primary-btn" />
+                    <ui:Button name="btn-title" text="Title Screen" class="secondary-btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Quick Pause / Menu Overlay -->
+        <ui:VisualElement name="menu-modal" class="modal-backdrop modal--hidden">
+            <ui:VisualElement class="modal-card">
+                <ui:Label text="GULLANE LINKS" class="modal-kicker" />
+                <ui:Label name="menu-sub" text="Easy Mode · Gullane No. 1" class="modal-sub" />
+                <ui:VisualElement class="modal-stack">
+                    <ui:Button name="btn-resume" text="Resume" class="primary-btn" />
+                    <ui:Button name="btn-toggle-mode" text="Switch to Pro Mode" class="secondary-btn" />
+                    <ui:Button name="btn-skip-hole" text="Skip to Next Hole" class="secondary-btn" />
+                    <ui:Button name="btn-restart" text="Restart Round" class="secondary-btn" />
+                    <ui:Button name="btn-menu-title" text="Title Screen" class="secondary-btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Clean Mobile Scorecard Overlay -->
+        <ui:VisualElement name="scorecard-modal" class="modal-backdrop modal--hidden">
+            <ui:VisualElement class="modal-card">
+                <ui:Label text="SCORECARD" class="modal-kicker" />
+                <ui:Label name="sc-summary" text="Even through 0 holes" class="modal-sub" />
+                <ui:VisualElement name="sc-rows" class="sc-rows" />
+                <ui:Button name="btn-close-card" text="Back to Links" class="primary-btn" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

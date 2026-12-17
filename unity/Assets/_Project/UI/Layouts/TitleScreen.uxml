@@ -1,0 +1,58 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="title-root" class="screen-root">
+        <ui:VisualElement name="title-backdrop" class="title-backdrop" picking-mode="Ignore" />
+        <ui:VisualElement name="safe-area" class="safe-area">
+            <ui:VisualElement name="header-group" class="title-header" picking-mode="Ignore">
+                <ui:Label name="title-wordmark" text="Gullane Links" class="title-wordmark" />
+                <ui:VisualElement name="title-rule" class="title-rule" />
+                <ui:Label name="title-subtitle" text="EAST LOTHIAN · SCOTLAND" class="title-subtitle" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="bottom-actions" class="title-footer">
+                <ui:VisualElement name="theme-drawer" class="drawer drawer--hidden">
+                    <ui:Label text="CHOOSE THEME" class="drawer-title" />
+                    <ui:VisualElement name="theme-swatch-row" class="theme-swatch-row" />
+                    <ui:Label name="theme-active-name" text="East Lothian Watercolour" class="theme-active-name" />
+                </ui:VisualElement>
+
+                <ui:VisualElement name="options-drawer" class="drawer drawer--hidden">
+                    <ui:Label text="QUICK OPTIONS" class="drawer-title" />
+                    <ui:VisualElement class="option-row">
+                        <ui:Label text="Difficulty" class="option-label" />
+                        <ui:Button name="opt-difficulty" text="Easy (Relaxed)" class="option-chip" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="option-row">
+                        <ui:Label text="Round" class="option-label" />
+                        <ui:Button name="opt-holes" text="Quick 3 Holes" class="option-chip" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="option-row">
+                        <ui:Label text="Course" class="option-label" />
+                        <ui:Button name="opt-course" text="Gullane No. 1" class="option-chip" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="option-row">
+                        <ui:Label text="Sound" class="option-label" />
+                        <ui:Button name="opt-sound" text="On" class="option-chip" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement name="guide-drawer" class="drawer drawer--hidden">
+                    <ui:Label text="HAMISH'S QUICK GUIDE" class="drawer-title" />
+                    <ui:Label text="1. Drag anywhere on the course to aim" class="guide-step" />
+                    <ui:Label text="2. Hold Swing until the bar turns green — then release" class="guide-step" />
+                    <ui:Label text="3. On the green, follow the golden curve right into the cup" class="guide-step" />
+                    <ui:Button name="guide-play-btn" text="Got it — Let's Play!" class="option-chip guide-cta" />
+                </ui:VisualElement>
+
+                <ui:Label name="hamish-greeting" text="" class="hamish-greeting" />
+                <ui:Button name="play-button" text="Play" class="primary-pill" />
+                <ui:VisualElement name="secondary-links" class="link-row">
+                    <ui:Button name="themes-button" text="Themes" class="quiet-link" />
+                    <ui:Label text="·" class="link-dot" picking-mode="Ignore" />
+                    <ui:Button name="options-button" text="Options" class="quiet-link" />
+                    <ui:Label text="·" class="link-dot" picking-mode="Ignore" />
+                    <ui:Button name="guide-button" text="Guide" class="quiet-link" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,11 @@
+/* Theme 1: East Lothian Watercolour */
+:root {
+    --surface-hud: rgba(248, 245, 236, 0.84);
+    --surface-card: #FAF6EC;
+    --ink-primary: #1A4434;
+    --ink-muted: #4B6358;
+    --accent-primary: #1F4F3C;
+    --accent-primary-ink: #FAF6EC;
+    --accent-highlight: #D49B38;
+    --pill-border: rgba(26, 68, 52, 0.25);
+}

@@ -1,0 +1,11 @@
+/* Theme 5: Highland Botanical & Linen */
+:root {
+    --surface-hud: rgba(244, 240, 230, 0.90);
+    --surface-card: #F4F0E6;
+    --ink-primary: #153626;
+    --ink-muted: #4B6054;
+    --accent-primary: #153626;
+    --accent-primary-ink: #F6F1E4;
+    --accent-highlight: #C4A259;
+    --pill-border: #C4A259;
+}

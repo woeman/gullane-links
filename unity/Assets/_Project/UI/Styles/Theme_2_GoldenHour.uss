@@ -1,0 +1,11 @@
+/* Theme 2: Golden Hour Gouache */
+:root {
+    --surface-hud: rgba(22, 31, 38, 0.66);
+    --surface-card: #FBF3E6;
+    --ink-primary: #FBF3E6;
+    --ink-muted: #E3D6C3;
+    --accent-primary: rgba(245, 238, 224, 0.86);
+    --accent-primary-ink: #1E3028;
+    --accent-highlight: #F2B65C;
+    --pill-border: rgba(255, 248, 235, 0.72);
+}
