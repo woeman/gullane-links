@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Caddie and Audio Lab</title>
+<style>
+  :root { --bg: #f3efe4; --ink: #2d2620; --card: #fffdf7; --accent: #2f5d3a; --muted: #6f6556; --line: #ddd3bf; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 4px 0 12px; }
+  h2 { font-size: 16px; margin: 22px 0 8px; color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .mood { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; text-align: center; }
+  .mood img { width: 100%; max-width: 110px; height: auto; display: block; margin: 0 auto; }
+  .mood span { font-size: 12px; color: var(--muted); }
+  .small { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .small img { width: 64px; height: 64px; }
+  .say { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; }
+  .say img { width: 64px; height: 64px; flex: none; }
+  .bubble { position: relative; background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 8px 11px; font-size: 14.5px; max-width: 290px; }
+  .bubble::before { content: ""; position: absolute; left: -9px; top: 18px; border: 8px solid transparent; border-right-color: var(--ink); border-left: 0; }
+  .bubble small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; font-size: 14px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  label { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
+  input[type=range] { flex: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { border-bottom: 1px solid var(--line); padding: 3px 4px; text-align: left; }
+  .ok { color: #2f7d3a; } .bad { color: #b3262e; font-weight: 600; }
+  #log { min-height: 80px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hamish: caddie and audio lab</h1>
+
+  <h2>Portraits</h2>
+  <div class="grid" id="moods"></div>
+  <div class="small" id="smalls"></div>
+
+  <h2>Caddie lines</h2>
+  <div class="btns" id="lineBtns"></div>
+  <div id="log"></div>
+
+  <h2>Sounds</h2>
+  <div class="btns">
+    <button class="primary" id="initBtn">Start audio</button>
+    <button id="muteBtn">Mute</button>
+  </div>
+  <label>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
+  <div class="btns" id="soundBtns" style="margin-top:8px"></div>
+
+  <h2>Ambience</h2>
+  <label>Wind <input type="range" id="wind" min="0" max="14" step="0.5" value="4"> <span id="windV">4 m/s</span></label>
+  <label>Near sea <input type="range" id="sea" min="0" max="1" step="0.05" value="0.4"> <span id="seaV">0.40</span></label>
+  <div class="btns">
+    <button data-w="sunny">Sunny</button><button data-w="overcast">Overcast</button><button data-w="blustery">Blustery</button>
+  </div>
+
+  <h2>Offline render check</h2>
+  <div class="btns"><button id="testBtn">Render every sound offline</button></div>
+  <div id="results"></div>
+</main>
+
+<script type="module">
+import { createCaddie, CADDIE_NAME, TUTORIAL_STEPS } from '../src/caddie/caddie.js';
+import { getPortrait, PORTRAIT_MOODS } from '../src/caddie/portrait.js';
+import { GULLANE_NO1 } from '../src/courses/gullane1.js';
+import { GULLANE_NO2 } from '../src/courses/gullane2.js';
+import { audio, SOUND_NAMES, renderSound, renderAmbience, bufferStats } from '../src/audio/audio.js';
+
+const $ = (id) => document.getElementById(id);
+const caddie = createCaddie({});
+const r = (a, b) => a + Math.random() * (b - a);
+const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
+
+// Portraits
+const SAMPLE = {
+  neutral: 'The 7th, Queen\'s Head. Have a wee look at that view.', happy: 'Fairway. That\'ll do nicely.',
+  delighted: 'Oh, stiff! 4 feet. Shot!', thinking: 'Borrow a cup on the right. Uphill, so give it a wee rap.',
+  wince: 'Pot bunker. Revetted face, so take your medicine.', laughing: 'Into the Firth! The fish will be pleased.',
+};
+for (const m of PORTRAIT_MOODS) {
+  $('moods').insertAdjacentHTML('beforeend', `<div class="mood"><img alt="${m}" src="${getPortrait(m)}"><span>${m}</span></div>`);
+  $('smalls').insertAdjacentHTML('beforeend', `<img alt="${m}" src="${getPortrait(m)}">`);
+}
+
+function say(res, tag) {
+  const div = document.createElement('div');
+  div.className = 'say';
+  div.innerHTML = `<img alt="${res.mood}" src="${getPortrait(res.mood)}"><div class="bubble"></div>`;
+  div.querySelector('.bubble').textContent = res.text;
+  div.querySelector('.bubble').insertAdjacentHTML('beforeend', `<small>${CADDIE_NAME} · ${tag} · ${res.mood} · ${res.text.length} chars</small>`);
+  $('log').prepend(div);
+  while ($('log').children.length > 8) $('log').lastChild.remove();
+}
+
+const SURFS = ['fairway', 'rough', 'deep_rough', 'dune', 'bunker', 'gorse', 'beach', 'water', 'oob', 'green', 'fringe'];
+const GEN = {
+  'Hole intro': () => { const h = pickOf(GULLANE_NO1.holes); return caddie.holeIntro({ hole: { ...h, teeYaw: r(0, 6) }, teeSet: 'white', wind: { dir: r(0, 6), speed: r(1, 12) }, weather: pickOf(['sunny', 'overcast', 'blustery']), playerName: 'Dad' }); },
+  'Wind': () => caddie.windRead({ wind: { dir: 0, speed: r(1, 12) }, relativeAngle: r(-Math.PI, Math.PI) }),
+  'Club advice': () => caddie.clubAdvice({ club: { id: pickOf(['7I', '5I', 'PW', '3W']) }, distanceYds: r(110, 200), playsLikeYds: r(100, 215), lie: pickOf(['fairway', 'rough']), wind: { dir: 0, speed: r(2, 10) }, relativeAngle: r(-3, 3), elevationDeltaM: r(-8, 8) }),
+  'Green read': () => caddie.greenRead({ breakDir: pickOf(['left', 'right', 'straight']), breakAmount: Math.random(), uphill: Math.random() < 0.5, distanceM: r(1, 15) }),
+  'Shot': () => { const s = pickOf(SURFS); return caddie.shotReaction({ result: { totalYds: r(150, 290) }, club: { id: 'DR', carryYds: 230 }, lieAfter: s, distanceToPinYds: s === 'green' ? r(1, 15) : r(60, 180), strokeNumber: 1, par: 4 }); },
+  'Putt': () => caddie.shotReaction({ result: { totalYds: r(1, 12), holed: Math.random() < 0.5 }, club: { id: 'PT' }, lieAfter: 'green', distanceToPinYds: r(0.3, 3), strokeNumber: 3, par: 4, puttNumber: 1 + Math.floor(r(0, 2.5)) }),
+  'Ace': () => caddie.shotReaction({ result: { totalYds: 160, holed: true }, club: { id: '7I' }, lieAfter: 'green', distanceToPinYds: 0, strokeNumber: 1, par: 3 }),
+  'Hole out': () => caddie.holeOutReaction({ strokes: 2 + Math.floor(r(0, 6)), par: 4, playerName: 'Dad' }),
+  'Greeting': () => caddie.greeting({ playerName: pickOf(['Colin', 'Dad', undefined]), lastRound: { totalStrokes: 86, par: 71 } }),
+  'Personal best': () => { const kind = pickOf(['round', 'hole', 'drive']); return caddie.personalBest({ kind, value: kind === 'drive' ? 276 : kind === 'hole' ? 3 : 82, previous: 85, holeNumber: 7, playerName: 'Colin' }); },
+  'Tutorial': (() => { let i = 0; return () => { const s = TUTORIAL_STEPS[i++ % TUTORIAL_STEPS.length]; return { text: s.text, mood: s.mood }; }; })(),
+  'No. 2 intro': () => { const h = pickOf(GULLANE_NO2.holes); return caddie.holeIntro({ hole: h, courseId: 'gullane-2', teeSet: 'white', weather: 'overcast', playerName: 'Colin' }); },
+  'Round': () => caddie.roundSummary({ totalStrokes: Math.round(r(68, 100)), par: 71, stats: { putts: Math.round(r(26, 38)), fairwaysHit: 8, fairwaysPossible: 14, gir: 7, penalties: 1, birdies: 2 } }),
+};
+for (const [k, fn] of Object.entries(GEN)) {
+  const b = document.createElement('button'); b.textContent = k; b.onclick = () => { say(fn(), k); audio.play('ui_tick'); };
+  $('lineBtns').append(b);
+}
+for (const m of PORTRAIT_MOODS) say({ text: SAMPLE[m], mood: m }, 'sample');
+
+// Sounds
+$('initBtn').onclick = () => { audio.init(); audio.setAmbience(amb()); $('initBtn').textContent = 'Audio on'; };
+$('muteBtn').onclick = () => { audio.setMuted(!audio.isMuted()); $('muteBtn').textContent = audio.isMuted() ? 'Unmute' : 'Mute'; };
+$('vol').oninput = (e) => audio.setVolume(+e.target.value);
+for (const n of SOUND_NAMES) {
+  const b = document.createElement('button'); b.textContent = n; b.onclick = () => { audio.init(); audio.play(n, { power: 0.9 }); };
+  $('soundBtns').append(b);
+}
+let weather = 'sunny';
+const amb = () => ({ windSpeed: +$('wind').value, nearSea: +$('sea').value, weather });
+$('wind').oninput = () => { $('windV').textContent = $('wind').value + ' m/s'; audio.setAmbience(amb()); };
+$('sea').oninput = () => { $('seaV').textContent = (+$('sea').value).toFixed(2); audio.setAmbience(amb()); };
+document.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { weather = b.dataset.w; audio.init(); audio.setAmbience(amb()); });
+
+// Offline render check
+async function runOfflineTests() {
+  const rows = [];
+  for (const n of SOUND_NAMES) {
+    try { const buf = await renderSound(n, { power: 1 }); rows.push({ name: n, ...bufferStats(buf) }); }
+    catch (e) { rows.push({ name: n, error: String(e) }); }
+  }
+  for (const w of ['sunny', 'overcast', 'blustery']) {
+    try { const buf = await renderAmbience({ windSpeed: w === 'blustery' ? 12 : w === 'overcast' ? 6 : 3, nearSea: 0.8, weather: w }, 12); rows.push({ name: 'ambience_' + w, ...bufferStats(buf) }); }
+    catch (e) { rows.push({ name: 'ambience_' + w, error: String(e) }); }
+  }
+  $('results').innerHTML = '<table><tr><th>sound</th><th>peak</th><th>rms</th><th>status</th></tr>' + rows.map((x) => {
+    const good = !x.error && x.peak > 0.01 && x.peak < 0.99;
+    return `<tr><td>${x.name}</td><td>${x.peak ? x.peak.toFixed(3) : '-'}</td><td>${x.rms ? x.rms.toFixed(4) : '-'}</td><td class="${good ? 'ok' : 'bad'}">${x.error || (good ? 'ok' : 'check')}</td></tr>`;
+  }).join('') + '</table>';
+  return rows;
+}
+$('testBtn').onclick = runOfflineTests;
+window.__runOfflineTests = runOfflineTests;
+window.__caddie = caddie;
+window.__audio = audio;
+</script>
+</body>
+</html>

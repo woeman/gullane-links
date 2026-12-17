@@ -1,0 +1,591 @@
+// Props: flag, tee markers, hole furniture, gorse, marram tufts, clubhouse, village.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mulberry32, perlin2 } from './noise.js';
+import { SID } from './terrain-core.js';
+import { flowerGeometry, FLOWER_COLORS } from './scenery.js';
+import { makeBuildings as makeArtBuildings, ArtBuilder, makeArtMaterial, MAT } from './buildings.js';
+
+// ---------- merge helper ----------
+export class PartBuilder {
+  constructor() { this.parts = []; }
+  add(geo, color, matrix) {
+    let g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (matrix) g.applyMatrix4(matrix);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const c = new THREE.Color(color);
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+    this.parts.push(g);
+    return this;
+  }
+  build() {
+    if (!this.parts.length) return null;
+    const g = mergeGeometries(this.parts, false);
+    this.parts.forEach((p) => p.dispose());
+    this.parts = [];
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler();
+function mat(x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, pitch = 0, roll = 0) {
+  E.set(pitch, yaw, roll, 'YXZ'); Q.setFromEuler(E); P.set(x, y, z); S.set(sx, sy, sz);
+  return new THREE.Matrix4().compose(P, Q, S);
+}
+// gable roof prism: ridge along X, width w (x), depth d (z), height h; base at y=0
+function gableRoof(w, d, h, over = 0.35) {
+  const hw = w / 2 + over, hd = d / 2 + over;
+  const v = [
+    // slopes
+    -hw, 0, hd, hw, 0, hd, hw, h, 0, -hw, 0, hd, hw, h, 0, -hw, h, 0,
+    hw, 0, -hd, -hw, 0, -hd, -hw, h, 0, hw, 0, -hd, -hw, h, 0, hw, h, 0,
+    // gables
+    -hw + over, 0, -hd + over, -hw + over, 0, hd - over, -hw + over, h - over * 0.7, 0,
+    hw - over, 0, hd - over, hw - over, 0, -hd + over, hw - over, h - over * 0.7, 0,
+  ];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
+const SPH = new THREE.SphereGeometry(0.5, 10, 6);
+
+export const TEE_COLORS = { championship: '#2f5bd8', white: '#f4f4f0', yellow: '#f2cf2b', red: '#d8342c' };
+
+// ---------- flag + cup ----------
+export function makeFlag(sharedUniforms = null, color = '#e8262c') {
+  const group = new THREE.Group();
+  group.name = 'pinFlag';
+  const pb = new PartBuilder();
+  const H = 2.35;
+  for (let i = 0; i < 6; i++) pb.add(new THREE.CylinderGeometry(0.019, 0.019, H / 6, 6), i % 2 ? '#d33b30' : '#f7f7f2', mat(0, H / 12 + (i * H) / 6, 0));
+  pb.add(SPH, '#f7f7f2', mat(0, H + 0.02, 0, 0, 0.05, 0.05, 0.05));
+  const pole = new THREE.Mesh(pb.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  pole.castShadow = true;
+  group.add(pole);
+  const cloth = new THREE.PlaneGeometry(0.68, 0.46, 16, 6);
+  cloth.translate(0.34, H - 0.25, 0);
+  const uniforms = sharedUniforms || { uTime: { value: 0 }, uWave: { value: 0.5 } };
+  const cm = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.35) });
+  cm.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWave;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float k = position.x / 0.68;
+        transformed.z += sin(position.x * 9.0 - uTime * (4.0 + 8.0 * uWave)) * 0.07 * k * (0.3 + uWave);
+        transformed.y -= (1.0 - uWave) * k * k * 0.25;
+        transformed.x -= (1.0 - uWave) * k * 0.12;`);
+  };
+  const flag = new THREE.Mesh(cloth, cm);
+  flag.castShadow = true;
+  group.add(flag);
+  // cup
+  const cupG = new THREE.Group();
+  const liner = new THREE.Mesh(new THREE.RingGeometry(0.054, 0.068, 24), new THREE.MeshLambertMaterial({ color: '#f2f2ee', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24), new THREE.MeshBasicMaterial({ color: '#141a10', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+  liner.rotation.x = hole.rotation.x = -Math.PI / 2;
+  cupG.add(liner, hole);
+  cupG.position.y = 0.004;
+  return { group, flag, cup: cupG, uniforms };
+}
+
+// ---------- tee markers, hole furniture, signs ----------
+function makeSignAtlas(holes) {
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = 512;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#20462c'; c.fillRect(0, 0, 1024, 512);
+  const cw = 1024 / 6, ch = 512 / 3;
+  holes.forEach((h, i) => {
+    const x = (i % 6) * cw, y = Math.floor(i / 6) * ch;
+    c.fillStyle = '#20462c'; c.fillRect(x, y, cw, ch);
+    c.strokeStyle = '#e8d9a0'; c.lineWidth = 5; c.strokeRect(x + 7, y + 7, cw - 14, ch - 14);
+    c.fillStyle = '#f5eccc'; c.textAlign = 'center';
+    c.font = 'bold 64px Georgia, serif'; c.fillText(String(h.number), x + cw / 2, y + 74);
+    c.font = '17px Georgia, serif'; c.fillText(h.name.slice(0, 16), x + cw / 2, y + 104);
+    c.font = 'bold 20px Georgia, serif'; c.fillText(`Par ${h.par}  ·  ${h.yards.white || h.yards[Object.keys(h.yards)[0]]} yds`, x + cw / 2, y + 138);
+  });
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function makeHoleFurniture(holes, heightAt, teeSets, data = null) {
+  const pb = new ArtBuilder();
+  const signPos = [], signUV = [], signIdx = [];
+  let sv = 0;
+  const WOOD = '#8a6a4a', WOOD_D = '#5e4631', IRON = '#2a2f2c', GREEN = '#1f5a36';
+  // a slatted timber bench with cast-iron ends, centred at (x,z), facing yaw
+  const bench = (x, z, yaw) => {
+    const y = heightAt(x, z), c = Math.cos(yaw), s = Math.sin(yaw);
+    const L = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+    let p;
+    for (let k = 0; k < 3; k++) { p = L(0, 0.44, -0.16 + k * 0.13); pb.add(BOX, WOOD, mat(p[0], p[1], p[2], yaw, 1.7, 0.035, 0.11), MAT.WOOD); }
+    for (let k = 0; k < 2; k++) { p = L(0, 0.62 + k * 0.16, -0.26 - k * 0.03); pb.add(BOX, WOOD, mat(p[0], p[1], p[2], yaw, 1.7, 0.1, 0.03, -0.18), MAT.WOOD); }
+    for (const sd of [-0.78, 0.78]) {
+      p = L(sd, 0.22, 0.12); pb.add(BOX, IRON, mat(p[0], p[1], p[2], yaw, 0.05, 0.44, 0.05), 0);
+      p = L(sd, 0.4, -0.24); pb.add(BOX, IRON, mat(p[0], p[1], p[2], yaw, 0.05, 0.8, 0.05, -0.12), 0);
+      p = L(sd, 0.42, -0.04); pb.add(BOX, IRON, mat(p[0], p[1], p[2], yaw, 0.05, 0.05, 0.46), 0);
+      p = L(sd, 0.6, 0.06); pb.add(BOX, IRON, mat(p[0], p[1], p[2], yaw, 0.05, 0.04, 0.3), 0);
+    }
+  };
+  // classic paddle ball washer with a towel, and a litter bin beside it
+  const washer = (x, z, yaw) => {
+    const y = heightAt(x, z);
+    pb.add(CYL, GREEN, mat(x, y + 0.48, z, 0, 0.06, 0.96, 0.06), 0);
+    pb.add(BOX, GREEN, mat(x, y + 1.06, z, yaw, 0.24, 0.26, 0.16), 0);
+    pb.add(CYL, '#c9c9c0', mat(x, y + 1.24, z, 0, 0.025, 0.14, 0.025), 0);
+    pb.add(SPH, '#d8d4c8', mat(x, y + 1.32, z, 0, 0.05, 0.05, 0.05), 0);
+    pb.add(BOX, '#e9e6dc', mat(x + Math.cos(yaw) * 0.13, y + 0.86, z - Math.sin(yaw) * 0.13, yaw, 0.04, 0.34, 0.14), 0);
+    const bx = x + Math.cos(yaw) * 0.7, bz = z - Math.sin(yaw) * 0.7, by = heightAt(bx, bz);
+    pb.add(CYL, '#2b4a33', mat(bx, by + 0.38, bz, 0, 0.42, 0.76, 0.42), 0);
+    pb.add(CYL, '#1b2a20', mat(bx, by + 0.77, bz, 0, 0.44, 0.03, 0.44), 0);
+  };
+  // yardage post: square timber post with a coloured cap and a white band
+  const post = (x, z, color) => {
+    const y = heightAt(x, z);
+    pb.add(BOX, '#ece9df', mat(x, y + 0.3, z, 0.3, 0.11, 0.6, 0.11), MAT.WOOD);
+    pb.add(BOX, color, mat(x, y + 0.64, z, 0.3, 0.13, 0.09, 0.13), 0);
+  };
+  const along = (path, distFromEnd) => {
+    let rem = distFromEnd;
+    for (let i = path.length - 1; i > 0; i--) {
+      const a = path[i - 1], b = path[i], L = Math.hypot(b.x - a.x, b.z - a.z);
+      if (rem <= L) { const k = 1 - rem / L; return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L }; }
+      rem -= L;
+    }
+    return null;
+  };
+  holes.forEach((h, hi) => {
+    // tee markers: painted balls on a short spike
+    for (const s of teeSets) {
+      const t = h.tees[s]; if (!t) continue;
+      const box = h.teeBoxes.find((b) => b.sets.includes(s)) || h.teeBoxes[0];
+      const lx = box.uz, lz = -box.ux; // left vector
+      for (const sd of [-1, 1]) {
+        const x = t.x + lx * sd * (box.halfW - 1.3), z = t.z + lz * sd * (box.halfW - 1.3);
+        const y = heightAt(x, z);
+        pb.add(SPH, TEE_COLORS[s] || '#ffffff', mat(x, y + 0.08, z, 0, 0.16, 0.14, 0.16), 0);
+      }
+    }
+    // furniture at the back tee box
+    const box = h.teeBoxes[0];
+    const ux = box.ux, uz = box.uz, lx = uz, lz = -ux;
+    const yaw = Math.atan2(ux, -uz); // facing down the hole
+    const bx = box.x - ux * (box.halfL - 2), bz = box.z - uz * (box.halfL - 2);
+    // sign on the left: two timber posts, a framed board
+    const sx = bx + lx * (box.halfW + 3.2), sz = bz + lz * (box.halfW + 3.2), sy = heightAt(sx, sz);
+    pb.add(BOX, WOOD_D, mat(sx + lx * 0.4, sy + 0.62, sz + lz * 0.4, yaw, 0.09, 1.24, 0.09), MAT.WOOD);
+    pb.add(BOX, WOOD_D, mat(sx - lx * 0.4, sy + 0.62, sz - lz * 0.4, yaw, 0.09, 1.24, 0.09), MAT.WOOD);
+    pb.add(BOX, '#3d2c1f', mat(sx + ux * 0.03, sy + 1.3, sz + uz * 0.03, yaw, 0.98, 0.72, 0.07), MAT.WOOD);
+    pb.add(BOX, '#3d2c1f', mat(sx + ux * 0.03, sy + 1.7, sz + uz * 0.03, yaw, 1.06, 0.06, 0.12), MAT.WOOD);
+    {
+      const cx = sx - ux * 0.04, cz = sz - uz * 0.04, cy = sy + 1.3;
+      const hwv = 0.44, hhv = 0.3;
+      const col = hi % 6, row = Math.floor(hi / 6);
+      const u0 = col / 6, u1 = (col + 1) / 6, v1 = 1 - row / 3, v0 = 1 - (row + 1) / 3;
+      const rx = -lx, rz = -lz;
+      const pts = [[-hwv, -hhv, u0, v0], [hwv, -hhv, u1, v0], [hwv, hhv, u1, v1], [-hwv, hhv, u0, v1]];
+      for (const [a, b, u, v] of pts) { signPos.push(cx + rx * a, cy + b, cz + rz * a); signUV.push(u, v); }
+      signIdx.push(sv, sv + 1, sv + 2, sv, sv + 2, sv + 3);
+      sv += 4;
+    }
+    washer(sx + ux * 1.7, sz + uz * 1.7, yaw);
+    // bench on the right, angled to look down the hole
+    bench(bx - lx * (box.halfW + 3.6) + ux * 1.5, bz - lz * (box.halfW + 3.6) + uz * 1.5, yaw + Math.PI * 0.9);
+    // yardage posts at 200 / 150 / 100 yards from the middle of the green, just off the right edge of the fairway
+    if (data && h.par > 3 && h.path) {
+      const gp = { x: h.green.x, z: h.green.z };
+      const path = [...h.path.slice(0, -1), gp];
+      for (const [yd, c] of [[200, '#2f5bd8'], [150, '#f2f2ee'], [100, '#d8342c']]) {
+        const q = along(path, yd * 0.9144);
+        if (!q) continue;
+        const rxv = -q.uz, rzv = q.ux; // right of the line of play
+        for (let o = 8; o < 45; o += 1) {
+          const x = q.x + rxv * o, z = q.z + rzv * o, c2 = data.sidAt(x, z);
+          if (c2 !== SID.FAIRWAY && c2 !== SID.SEMI) { if (c2 === SID.ROUGH || c2 === SID.DEEP) post(x + rxv * 1.5, z + rzv * 1.5, c); break; }
+        }
+      }
+    }
+  });
+  const g = pb.build();
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(g, makeArtMaterial());
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  group.add(mesh);
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(signPos, 3));
+  sg.setAttribute('uv', new THREE.Float32BufferAttribute(signUV, 2));
+  sg.setIndex(signIdx);
+  sg.computeVertexNormals();
+  const sm = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ map: makeSignAtlas(holes), side: THREE.DoubleSide }));
+  group.add(sm);
+  group.name = 'holeFurniture';
+  return group;
+}
+
+// ---------- gorse (instanced) ----------
+// A gorse bush: a cluster of spiky lumps with dark, self-shadowed feet, lit olive tops and patches of chrome-yellow bloom.
+function gorseGeometry(detail = 1, lumps = 3, seed = 9) {
+  const rng = mulberry32(seed);
+  const L = [{ x: 0, z: 0, r: 1, h: 1 }];
+  for (let i = 1; i < lumps; i++) {
+    const a = rng() * 6.283, d = 0.5 + rng() * 0.45;
+    L.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 0.5 + rng() * 0.35, h: 0.55 + rng() * 0.4 });
+  }
+  const foot = new THREE.Color('#1f2a16'), dark = new THREE.Color('#2c3c1b'), mid = new THREE.Color('#3d5223'), top = new THREE.Color('#566c2e');
+  const yel = new THREE.Color('#f4c62e'), yel2 = new THREE.Color('#e5a51c');
+  const tmp = new THREE.Color();
+  const parts = [];
+  for (const l of L) {
+    const g = new THREE.IcosahedronGeometry(1, detail);
+    const pos = g.attributes.position, nrm = new Float32Array(pos.count * 3);
+    const col = new Float32Array(pos.count * 3), bl = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      // lumpy + spiky silhouette, keyed on position so shared corners move together
+      const wx = x * l.r + l.x, wz = z * l.r + l.z;
+      const n = perlin2(wx * 2.2 + y * 1.3, wz * 2.2 - y) * 0.3 + perlin2(wx * 6.0 + y * 4.0, wz * 6.0) * 0.14;
+      const spike = (Math.abs(Math.sin(x * 41.3 + y * 17.9 + z * 29.1) * 43758.5) % 1) * 0.2 * (detail > 0 ? 1 : 0.4);
+      const r = 1 + n + spike;
+      let yy = y * r;
+      if (yy < -0.2) yy = -0.2 + (yy + 0.2) * 0.25;
+      const px = l.x + x * r * l.r, py = (yy * 0.82 + 0.28) * l.h * l.r, pz = l.z + z * r * l.r;
+      pos.setXYZ(i, px, py, pz);
+      // soft foliage normals: mostly outward from the bush centre
+      const ox = px * 0.8, oy = py - 0.15, oz = pz * 0.8, ol = Math.hypot(ox, oy, oz) || 1;
+      nrm[i * 3] = ox / ol; nrm[i * 3 + 1] = oy / ol; nrm[i * 3 + 2] = oz / ol;
+      const hk = Math.max(0, Math.min(1, py / (0.95 * l.h * l.r + 0.05)));
+      tmp.copy(foot).lerp(dark, Math.min(1, hk * 2.2)).lerp(mid, Math.max(0, hk * 1.6 - 0.5)).lerp(top, Math.max(0, hk - 0.6) * 1.6 + n * 0.5);
+      const h = Math.abs(Math.sin(px * 12.9898 + py * 78.233 + pz * 37.719) * 43758.5453) % 1;
+      const bloom = perlin2(px * 2.4 + 7.0 + seed, pz * 2.4 - py * 1.5);
+      // bloom amount lives in the vertex colour's alpha-like channel: we store it by pushing the colour toward yellow a little;
+      // the speckled flowers themselves are drawn by the gorse shader (makeGorseMaterial)
+      bl[i] = hk > 0.25 ? Math.max(0, Math.min(1, (bloom + 0.15) * 2.2)) * Math.min(1, (hk - 0.25) * 3) : 0;
+      col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aBloom', new THREE.BufferAttribute(bl, 1));
+    g.deleteAttribute('uv');
+    parts.push(g);
+  }
+  const g = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  // mix the soft outward normals with the faceted ones: reads as rough sprays, not a smooth dome
+  const soft = g.attributes.normal.array.slice();
+  g.computeVertexNormals();
+  const nn = g.attributes.normal.array;
+  for (let i = 0; i < nn.length; i += 3) {
+    const x = soft[i] * 0.55 + nn[i] * 0.45, y = soft[i + 1] * 0.55 + nn[i + 1] * 0.45, z = soft[i + 2] * 0.55 + nn[i + 2] * 0.45, l = Math.hypot(x, y, z) || 1;
+    nn[i] = x / l; nn[i + 1] = y / l; nn[i + 2] = z / l;
+  }
+  g.computeBoundingSphere();
+  return g;
+}
+
+// Gorse shading: spiky dark-green grain and speckled chrome-yellow flowers drawn per fragment in bush space,
+// fading to their average colour with distance (no shimmer).
+function makeGorseMaterial() {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aBloom; varying float vBloom; varying vec3 vLP; varying float vSeed;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vBloom = aBloom; vLP = position;
+        #ifdef USE_INSTANCING
+          vSeed = fract(instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.291);
+        #else
+          vSeed = 0.5;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vBloom; varying vec3 vLP; varying float vSeed;
+float gh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 q = vLP * 9.0 + vSeed * 31.0;
+        float fw = length(fwidth(q));
+        float k = 1.0 - smoothstep(0.7, 2.0, fw);
+        float s1 = gh(floor(q)), s2 = gh(floor(q * 0.5) + 7.0);
+        // clumpy foliage: dark pockets between sprays (two octaves, stable with distance)
+        vec3 cq = vLP * 2.6 + vSeed * 9.0;
+        float cl = gh(floor(cq)) * 0.5 + gh(floor(cq * 0.5 + 3.0)) * 0.5;
+        float kc = 1.0 - smoothstep(0.5, 1.3, length(fwidth(cq)));
+        diffuseColor.rgb *= mix(0.8, 0.45 + 0.75 * cl, kc);
+        // per-bush bloom: some bushes are ablaze, some just starting
+        float amt = clamp(vBloom * (0.25 + 1.3 * vSeed * vSeed), 0.0, 1.0);
+        vec3 fl = mix(vec3(0.98, 0.76, 0.12), vec3(0.93, 0.6, 0.07), s2);
+        float on = step(1.0 - amt * 0.55, s1);
+        vec3 near = mix(diffuseColor.rgb * (0.7 + 0.6 * s2), fl, on);
+        vec3 avg = mix(diffuseColor.rgb * 0.92, fl * 0.8, amt * 0.5);
+        diffuseColor.rgb = mix(avg, near, k);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'gullane-gorse2';
+  return mat;
+}
+
+export function makeGorse(data, quality) {
+  const max = { low: 1800, medium: 4500, high: 7000 }[quality] || 4500;
+  const { W, H, cls, inner, heightAt } = data;
+  const rng = mulberry32(123);
+  const cands = [];
+  const sp = 3.4;
+  for (let z = inner.z0 + 1; z < inner.z1 - 1; z += sp) {
+    for (let x = inner.x0 + 1; x < inner.x1 - 1; x += sp) {
+      const jx = x + (rng() - 0.5) * sp, jz = z + (rng() - 0.5) * sp;
+      const i = Math.floor(jx - inner.x0), j = Math.floor(jz - inner.z0);
+      if (cls[j * W + i] !== SID.GORSE) continue;
+      // keep bushes off the edge of the gorse area a little
+      cands.push(jx, jz);
+    }
+  }
+  const total = cands.length / 2;
+  const keep = Math.min(1, max / Math.max(1, total));
+  const mats = [];
+  for (let k = 0; k < total && mats.length / 16 < max; k++) {
+    if (rng() > keep) continue;
+    const x = cands[k * 2], z = cands[k * 2 + 1];
+    const s = 0.9 + rng() * 1.1;
+    const y = heightAt(x, z) - 0.25 * s;
+    const m = new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set((rng() - 0.5) * 0.12, rng() * 6.28, (rng() - 0.5) * 0.12)), S.set(s * (0.8 + rng() * 0.6), s * (0.6 + rng() * 0.55), s * (0.8 + rng() * 0.6)));
+    mats.push(...m.elements);
+  }
+  const n = mats.length / 16;
+  const arr = new Float32Array(mats);
+  const mat = makeGorseMaterial();
+  // near: rounder bushes; far: 20-triangle blobs
+  const nearR = { low: 0, medium: 110, high: 160 }[quality] ?? 110;
+  const near = new THREE.InstancedMesh(gorseGeometry(1, 3, 9), mat, Math.max(1, Math.min(n, quality === 'high' ? 900 : 500)));
+  const far = new THREE.InstancedMesh(gorseGeometry(0, quality === 'high' ? 2 : 1, 9), mat, Math.max(1, n));
+  near.count = 0; far.count = 0;
+  for (const im of [near, far]) { im.castShadow = quality !== 'low'; im.receiveShadow = true; im.frustumCulled = false; }
+  near.name = 'gorse'; far.name = 'gorseFar';
+  const group = new THREE.Group(); group.add(far, near); group.name = 'gorseGroup';
+  let lx = 1e9, lz = 1e9;
+  function update(cam) {
+    if (Math.hypot(cam.x - lx, cam.z - lz) < 12) return;
+    lx = cam.x; lz = cam.z;
+    let a = 0, b = 0;
+    const r2 = nearR * nearR;
+    for (let i = 0; i < n; i++) {
+      const dx = arr[i * 16 + 12] - cam.x, dz = arr[i * 16 + 14] - cam.z;
+      if (dx * dx + dz * dz < r2 && a < near.instanceMatrix.count) { near.instanceMatrix.array.set(arr.subarray(i * 16, i * 16 + 16), a * 16); a++; }
+      else { far.instanceMatrix.array.set(arr.subarray(i * 16, i * 16 + 16), b * 16); b++; }
+    }
+    near.count = a; far.count = b;
+    near.instanceMatrix.needsUpdate = true; far.instanceMatrix.needsUpdate = true;
+  }
+  update({ x: 0, z: 0 });
+  return { group, update, count: n };
+}
+
+// ---------- marram / fescue tufts (instanced, wind sway) ----------
+// A clump of curved, tapering blades (2 segments each, 3 triangles, drawn double-sided). Blades are dark at the
+// root and bleach toward the tip; a few are dried straw. Heights are in local units (the sway shader uses y).
+function tuftGeometry(baseHex = '#7a7a46', tipHex = '#d9c68e', nb = 7, hMin = 0.55, hVar = 0.45, opts = {}) {
+  const { lean = 0.45, spread = 0.1, width = 0.035, seed = 5, dry = 0.25, dryHex = '#e2cf98', greenHex = null, lite = false } = opts;
+  const pos = [], col = [];
+  const rng = mulberry32(seed);
+  const base = new THREE.Color(baseHex), tip = new THREE.Color(tipHex), dryC = new THREE.Color(dryHex);
+  const grn = greenHex ? new THREE.Color(greenHex) : null;
+  const root = base.clone().multiplyScalar(0.5), c1 = new THREE.Color(), c2 = new THREE.Color();
+  for (let i = 0; i < nb; i++) {
+    const a = (i / nb) * Math.PI * 2 + rng() * 0.9;
+    const rr = Math.sqrt(rng()) * spread;
+    const bx = Math.cos(a) * rr, bz = Math.sin(a) * rr;
+    const da = a + (rng() - 0.5) * 1.2;
+    const dx = Math.cos(da), dz = Math.sin(da);
+    const ln = lean * (0.4 + rng() * 0.9);
+    const h = hMin + rng() * hVar, w = width * (0.7 + 0.6 * rng());
+    const px = -dz * w, pz = dx * w;
+    const mx = bx + dx * ln * h * 0.3, mz = bz + dz * ln * h * 0.3, my = h * 0.55;
+    const tx = bx + dx * ln * h, tz = bz + dz * ln * h, ty = h * (1 - ln * 0.25);
+    const r = rng();
+    c2.copy(r < dry ? dryC : (grn && r > 1 - dry * 0.6 ? grn : tip)).multiplyScalar(0.84 + rng() * 0.32);
+    c1.copy(base).lerp(c2, 0.35);
+    const R = [root.r, root.g, root.b], B = [c1.r, c1.g, c1.b], T = [c2.r, c2.g, c2.b];
+    if (lite) {
+      // one tapered triangle per blade (for distance)
+      pos.push(bx - px * 1.4, 0, bz - pz * 1.4, bx + px * 1.4, 0, bz + pz * 1.4, tx, ty, tz);
+      col.push(...R, ...R, ...T);
+      continue;
+    }
+    pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, mx + px * 0.7, my, mz + pz * 0.7);
+    pos.push(bx - px, 0, bz - pz, mx + px * 0.7, my, mz + pz * 0.7, mx - px * 0.7, my, mz - pz * 0.7);
+    pos.push(mx - px * 0.7, my, mz - pz * 0.7, mx + px * 0.7, my, mz + pz * 0.7, tx, ty, tz);
+    col.push(...R, ...R, ...B, ...R, ...B, ...B, ...B, ...B, ...T);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((v, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+
+// Grass sway with gusts that visibly travel downwind across the links.
+export function makeSwayMaterial(uniforms) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec2 uWindVec;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+      #ifdef USE_INSTANCING
+        vec2 ip = instanceMatrix[3].xz;
+      #else
+        vec2 ip = vec2(0.0);
+      #endif
+        float wl = length(uWindVec);
+        vec2 wd = uWindVec / max(wl, 1e-4);
+        float gph = dot(ip, wd) * 0.05 - uTime * 2.2 + sin(dot(ip, vec2(-wd.y, wd.x)) * 0.025) * 2.5;
+        float gust = pow(0.5 + 0.5 * sin(gph), 4.0);
+        float hy = position.y;
+        #ifdef USE_COLOR
+          vColor.rgb *= 1.0 + gust * 0.35 * hy * (0.4 + wl);
+        #endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float flutter = sin(uTime * 5.7 + ip.x * 1.9 + ip.y * 1.3) * 0.18;
+        float bend = wl * (0.55 + gust * 1.5 + flutter);
+        transformed.xz += wd * hy * hy * bend;
+        transformed.y -= hy * hy * bend * 0.35;`);
+  };
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh) => {
+    prev(sh);
+    // blades are lit like the ground they grow from: never flip the normal on back faces
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
+  };
+  mat.customProgramCacheKey = () => 'gullane-sway3';
+  return mat;
+}
+
+export function makeTufts(data, quality, uniforms) {
+  const max = { low: 0, medium: 3500, high: 9000 }[quality] ?? 3500;
+  if (!max) return null;
+  const { W, cls, inner, heightAt } = data;
+  const rng = mulberry32(321);
+  const cands = [];
+  const sp = 2.2;
+  for (let z = inner.z0 + 1; z < inner.z1 - 1; z += sp) for (let x = inner.x0 + 1; x < inner.x1 - 1; x += sp) {
+    const jx = x + (rng() - 0.5) * sp, jz = z + (rng() - 0.5) * sp;
+    const c = cls[Math.floor(jz - inner.z0) * W + Math.floor(jx - inner.x0)];
+    if (c === SID.DUNE) cands.push(jx, jz, 1);
+  }
+  const total = cands.length / 3;
+  const keep = Math.min(1, max / Math.max(1, total));
+  const mat = makeSwayMaterial(uniforms);
+  const im = new THREE.InstancedMesh(tuftGeometry('#7d8460', '#c9c9a4', 13, 0.6, 0.5, { lean: 0.3, spread: 0.18, width: 0.022, seed: 8, dry: 0.3, dryHex: '#ddd0a0', lite: true }), mat, Math.min(max, total) + 1);
+  im.userData.mat = mat;
+  let n = 0;
+  const m = new THREE.Matrix4();
+  for (let k = 0; k < total && n < im.count; k++) {
+    if (rng() > keep) continue;
+    const x = cands[k * 3], z = cands[k * 3 + 1], s = cands[k * 3 + 2] * (0.8 + rng() * 0.6);
+    m.compose(P.set(x, heightAt(x, z) - 0.03, z), Q.setFromEuler(E.set(0, rng() * 6.28, 0)), S.set(s, s * (0.8 + rng() * 0.5), s));
+    im.setMatrixAt(n++, m);
+  }
+  im.count = n;
+  im.instanceMatrix.needsUpdate = true;
+  im.computeBoundingSphere();
+  im.name = 'tufts';
+  return im;
+}
+
+// ---------- clubhouse + village ----------
+// Clubhouse, village houses, the kirk, dry-stone dykes and village trees live in buildings.js
+// (one merged mesh with a procedural masonry / harl / slate / pantile material). Honours env.villageE, env.villageZ1, env.clubhouse.
+export function makeBuildings(env, heightAt, data = null, quality = 'medium') { return makeArtBuildings(env, heightAt, data, quality); }
+
+// Grass tufts that live around the camera only (rough, fescue, marram). Re-scattered when the camera moves.
+export function makeNearTufts(data, quality, swayMat, uniforms) {
+  const max = { low: 1800, medium: 8000, high: 14000 }[quality] ?? 8000;
+  const fmax = { low: 260, medium: 1400, high: 2800 }[quality] ?? 1400;
+  const mat = swayMat || makeSwayMaterial(uniforms);
+  // inner ring: curved 3-triangle blades; outer ring: one triangle per blade
+  const Rin = quality === 'high' ? 16 : quality === 'low' ? 9 : 13;
+  const maxIn = { low: 500, medium: 1300, high: 2200 }[quality] ?? 1300;
+  const tuftOpts = { lean: 0.55, spread: 0.13, width: 0.017, seed: 6, dry: 0.3, greenHex: '#9aa45a' };
+  const imIn = new THREE.InstancedMesh(tuftGeometry('#6a7040', '#d2bd82', quality === 'low' ? 10 : 15, 0.16, 0.34, tuftOpts), mat, maxIn);
+  const im = new THREE.InstancedMesh(tuftGeometry('#6a7040', '#d2bd82', quality === 'low' ? 8 : 11, 0.16, 0.34, { ...tuftOpts, width: 0.02, lite: true }), mat, max);
+  for (const t of [im, imIn]) { t.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(t.count * 3), 3); t.count = 0; t.frustumCulled = false; }
+  im.name = 'nearTufts'; imIn.name = 'nearTuftsIn';
+  const fl = new THREE.InstancedMesh(flowerGeometry(), mat, fmax);
+  fl.count = 0; fl.frustumCulled = false; fl.name = 'flowers';
+  fl.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(fmax * 3), 3);
+  const group = new THREE.Group(); group.add(im, imIn, fl);
+  const R = quality === 'high' ? 48 : quality === 'low' ? 22 : 36, sp = quality === 'low' ? 0.7 : 0.8;
+  const PROB = new Float32Array(16);
+  PROB[SID.ROUGH] = 0.38; PROB[SID.DEEP] = 0.85; PROB[SID.DUNE] = 0.75; PROB[SID.OOB] = 0.45; PROB[SID.GORSE] = 0.35; PROB[SID.SEMI] = 0.05;
+  const FPROB = new Float32Array(16);
+  FPROB[SID.ROUGH] = 0.05; FPROB[SID.DEEP] = 0.16; FPROB[SID.DUNE] = 0.12; FPROB[SID.OOB] = 0.12; FPROB[SID.GORSE] = 0.05;
+  if (quality !== 'low') { PROB[SID.SEMI] = 0.16; PROB[SID.FAIRWAY] = 0.008; }
+  const SCL = new Float32Array(16).fill(1);
+  SCL[SID.FAIRWAY] = 0.32; SCL[SID.ROUGH] = 0.85; SCL[SID.DEEP] = 1.35; SCL[SID.DUNE] = 1.9; SCL[SID.OOB] = 1.15; SCL[SID.SEMI] = 0.45; SCL[SID.BEACH] = 1.6;
+  const C = FLOWER_COLORS;
+  // per-class tint: greener first cut, golden fescue, silver marram
+  const TINT = {};
+  const tint = (sid, r, g, b) => { TINT[sid] = [r, g, b]; };
+  tint(SID.ROUGH, 0.9, 1.0, 0.82); tint(SID.DEEP, 1.07, 0.97, 0.78); tint(SID.DUNE, 0.92, 1.0, 1.04); tint(SID.OOB, 0.95, 1.0, 0.84);
+  tint(SID.GORSE, 0.88, 0.95, 0.78); tint(SID.SEMI, 0.8, 0.95, 0.68); tint(SID.FAIRWAY, 0.78, 0.94, 0.64); tint(SID.BEACH, 0.95, 1.0, 1.0);
+  const cap = (2 * R / sp + 2) ** 2 | 0;
+  const cx = new Float32Array(cap), cz = new Float32Array(cap), cdist = new Float32Array(cap), cc = new Uint8Array(cap), ci = new Int32Array(cap), cj = new Int32Array(cap);
+  const order = new Uint32Array(cap);
+  let lx = 1e9, lz = 1e9;
+  const m = new THREE.Matrix4();
+  const h1 = (i, j, s) => { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + s * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const tc = new THREE.Color();
+  function update(cam) {
+    if (Math.hypot(cam.x - lx, cam.z - lz) < 4) return;
+    lx = cam.x; lz = cam.z;
+    let n = 0, f = 0, nc = 0, ni = 0;
+    const i0 = Math.floor((cam.x - R) / sp), i1 = Math.floor((cam.x + R) / sp);
+    const j0 = Math.floor((cam.z - R) / sp), j1 = Math.floor((cam.z + R) / sp);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = (i + h1(i, j, 1)) * sp, z = (j + h1(i, j, 2)) * sp;
+      const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
+      if (d2 > R * R || nc >= cap) continue;
+      const c = data.sidAt(x, z);
+      if (PROB[c] + FPROB[c] <= 0) continue;
+      cx[nc] = x; cz[nc] = z; cdist[nc] = d2; cc[nc] = c; ci[nc] = i; cj[nc] = j; order[nc] = nc; nc++;
+    }
+    // nearest first, so a full budget thins the far edge evenly instead of dropping one side
+    const ord = order.subarray(0, nc).sort((a, b) => cdist[a] - cdist[b]);
+    for (let q = 0; q < nc && n < max; q++) {
+      const k = ord[q], x = cx[k], z = cz[k], c = cc[k], i = ci[k], j = cj[k];
+      // clumpy: density follows a coarse hash so tufts gather in tussocks
+      const clump = 0.55 + 0.9 * h1(i >> 3, j >> 3, 9);
+      const r = h1(i, j, 3);
+      if (r < PROB[c] * clump) {
+        const s = SCL[c] * (0.7 + h1(i, j, 4) * 0.7) * (0.8 + clump * 0.25);
+        m.compose(P.set(x, data.heightAt(x, z) - 0.02, z), Q.setFromEuler(E.set(0, h1(i, j, 5) * 6.28, 0)), S.set(s, s * (0.85 + h1(i, j, 7) * 0.4), s));
+        const t = TINT[c] || [1, 1, 1], v = 0.88 + h1(i, j, 8) * 0.24;
+        tc.setRGB(t[0] * v, t[1] * v, t[2] * v);
+        if (cdist[k] < Rin * Rin && ni < maxIn) { imIn.setMatrixAt(ni, m); imIn.setColorAt(ni, tc); ni++; }
+        else { im.setMatrixAt(n, m); im.setColorAt(n, tc); n++; }
+      } else if (f < fmax && r < PROB[c] * clump + FPROB[c]) {
+        // flowers in drifts: species chosen by a coarse patch hash
+        const ph = h1(i >> 4, j >> 4, 11);
+        let col;
+        if (c === SID.DUNE) col = ph < 0.5 ? C.thrift : ph < 0.8 ? C.ragwort : C.daisy;
+        else if (c === SID.DEEP || c === SID.GORSE) col = ph < 0.35 ? C.heather : ph < 0.6 ? C.harebell : ph < 0.85 ? C.trefoil : C.daisy;
+        else col = ph < 0.45 ? C.trefoil : ph < 0.8 ? C.daisy : C.harebell;
+        tc.copy(col).multiplyScalar(0.85 + h1(i, j, 6) * 0.3);
+        const s = 0.8 + h1(i, j, 4) * 0.6;
+        m.compose(P.set(x, data.heightAt(x, z) - 0.01, z), Q.setFromEuler(E.set(0, h1(i, j, 5) * 6.28, 0)), S.set(s, s, s));
+        fl.setMatrixAt(f, m); fl.setColorAt(f, tc); f++;
+      }
+    }
+    im.count = n; imIn.count = ni; fl.count = f;
+    imIn.instanceMatrix.needsUpdate = true; imIn.instanceColor.needsUpdate = true;
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; fl.instanceMatrix.needsUpdate = true; fl.instanceColor.needsUpdate = true;
+  }
+  return { mesh: group, update };
+}
