@@ -78,9 +78,13 @@ float gn2(vec2 p) {
     float grain = gn2(vGuv * vec2(38.0, 38.0));
     c *= 0.92 + 0.14 * grain;
   } else if (kd == 5) {
-    // Natural warm coastal skin: soft subsurface blush in shadow areas
+    // Natural warm Scottish coastal skin: rosy warmth on cheeks/nose/ears, cooler earth-shadow in sockets & under jaw
     float warmth = 0.5 + 0.5 * clamp(vWN.y, -1.0, 1.0);
-    c = mix(c * vec3(0.96, 0.80, 0.74), c * vec3(1.03, 1.00, 0.96), warmth);
+    float blush = smoothstep(0.35, 0.75, gn2(vGuv * vec2(8.0, 10.0) + vLP.xy * 12.0));
+    vec3 coolShadow = c * vec3(0.86, 0.70, 0.65);
+    vec3 warmLit = c * vec3(1.04, 0.99, 0.94);
+    c = mix(coolShadow, warmLit, warmth);
+    c = mix(c, c * vec3(1.06, 0.92, 0.87), blush * 0.22);
   } else if (kd == 7) {
     // Subtle Scottish tartan collar peek
     float sx = smoothstep(0.64, 0.82, sin(vGuv.x * 46.0) * 0.5 + 0.5);
@@ -99,7 +103,7 @@ float gn2(vec2 p) {
   float rim = pow(1.0 - ndv, 2.1);
   float skyF = 0.5 + 0.5 * clamp(vWN.y, -1.0, 1.0);
   vec3 bounceTone = mix(vec3(0.38, 0.41, 0.47), vec3(0.66, 0.68, 0.72), skyF);
-  float fillMul = ${kId === 6 ? '0.72' : kId === 5 ? '0.62' : '0.60'};
+  float fillMul = ${kId === 6 ? '0.72' : kId === 5 ? '0.46' : '0.60'};
   reflectedLight.indirectDiffuse += diffuseColor.rgb * bounceTone * fillMul;
   vec3 rimCol = vec3(1.0, 0.94, 0.80);
   float rimAmt = ${kId === 6 ? '0.45' : kId === 4 ? '0.32' : '0.28'};
@@ -146,8 +150,16 @@ function loftMesh(stations, radialSegs = 16, { capBottom = true, capTop = true, 
       pos.push(st.cx + v.x, st.cy + v.y, st.cz + v.z);
       uv.push(u, vv);
       const sMod = st.shade ? st.shade(th, vv) : 1.0;
-      const sh = Math.max(0.62, Math.min(1.12, ao * sMod));
-      col.push(sh, sh, sh);
+      if (Array.isArray(sMod)) {
+        col.push(
+          Math.max(0.42, Math.min(1.14, ao * sMod[0])),
+          Math.max(0.34, Math.min(1.12, ao * sMod[1])),
+          Math.max(0.30, Math.min(1.10, ao * sMod[2])),
+        );
+      } else {
+        const sh = Math.max(0.54, Math.min(1.14, ao * sMod));
+        col.push(sh, sh, sh);
+      }
     }
   }
 
@@ -430,74 +442,167 @@ function buildGolfShoeGroup(mats) {
 }
 
 function buildHeadGroup(mats) {
-  // Natural adult head, well-proportioned neck, sculpted face (jaw, cheekbones, nose, subtle brows/eyes),
-  // ears, full nape hair cleanly wrapped underneath a snug herringbone tweed flat cap (zero skull bleed-through).
+  // Natural adult head with clearly sculpted brow ridge, recessed shaded eye sockets, believable nose
+  // bridge/tip/alae, cheekbones, subtle lip/mouth plane, defined jaw & chin, sculpted ears, nape hair,
+  // and snug herringbone tweed flat cap. Zero cartoon eyes — reads through natural form and shadow.
   const g = new THREE.Group();
 
-  // Compact natural neck
+  // Compact natural neck with subtle sternocleidomastoid taper & under-jaw shadow
   const neckGeo = loftMesh([
-    { cx: 0, cy: -0.032, cz:  0.002, rx: 0.058, rz: 0.060, ao: 0.88 },
-    { cx: 0, cy:  0.012, cz: -0.002, rx: 0.052, rz: 0.054, ao: 0.96 },
-    { cx: 0, cy:  0.058, cz: -0.006, rx: 0.055, rz: 0.058, ao: 0.99 },
-  ], 14);
+    { cx: 0, cy: -0.032, cz:  0.002, rx: 0.059, rz: 0.061, ao: 0.86 },
+    { cx: 0, cy:  0.012, cz: -0.002, rx: 0.052, rz: 0.055, ao: 0.94 },
+    { cx: 0, cy:  0.058, cz: -0.007, rx: 0.054, rz: 0.057, ao: 0.84 },
+  ], 16);
   g.add(new THREE.Mesh(neckGeo, mats.skin));
 
-  // Sculpted human head & face (occiput kept cleanly inside hair & flat cap!)
+  // Warm-sienna anatomical facial shading: deepens recessed eye sockets, under-nose, lip plane & jaw
+  // underside in warm painterly portrait tones (not flat grey) so face reads clearly even at tee distance.
+  const faceShade = (th, v) => {
+    const sn = Math.sin(th); // -1 = front face (-Z), +1 = back of head (+Z)
+    const ct = Math.cos(th);
+    if (sn > -0.20) {
+      const jawBack = v < 0.16 ? 0.16 * (1 - v / 0.16) : 0;
+      return [1 - jawBack * 0.75, 1 - jawBack * 1.05, 1 - jawBack * 1.15];
+    }
+    const frontK = Math.min(1, (-sn - 0.20) / 0.42);
+    let shade = 0.0; // > 0 darkens in warm umber-sienna; < 0 lifts in sunlit peach
+    // Deepened natural eye sockets beneath the overhanging brow ridge
+    const sockX = Math.exp(-Math.pow((Math.abs(ct) - 0.34) / 0.165, 2));
+    const sockY = Math.exp(-Math.pow((v - 0.54) / 0.068, 2));
+    shade += 0.38 * sockX * sockY * frontK;
+    // Upper orbital crease accent (natural shadow fold, zero cartoon dots)
+    const lidY = Math.exp(-Math.pow((v - 0.558) / 0.025, 2));
+    shade += 0.14 * sockX * lidY * frontK;
+    // Sunlit brow ridge catchlight right above the sockets
+    const browY = Math.exp(-Math.pow((v - 0.64) / 0.045, 2));
+    const browX = Math.exp(-Math.pow(Math.abs(ct) / 0.58, 2));
+    shade -= 0.10 * browX * browY * frontK;
+    // Nose bridge catchlight & rich under-nose shadow
+    const noseMid = Math.exp(-Math.pow(ct / 0.135, 2));
+    const noseBridge = Math.exp(-Math.pow((v - 0.495) / 0.088, 2));
+    const underNose = Math.exp(-Math.pow((v - 0.352) / 0.044, 2)) * Math.exp(-Math.pow(ct / 0.21, 2));
+    shade -= 0.10 * noseMid * noseBridge * frontK;
+    shade += 0.30 * underNose * frontK;
+    // Cheekbone warm highlight + sculpted sub-cheek hollow
+    const cheekX = Math.exp(-Math.pow((Math.abs(ct) - 0.56) / 0.18, 2));
+    const cheekHi = Math.exp(-Math.pow((v - 0.43) / 0.065, 2));
+    const cheekHollow = Math.exp(-Math.pow((v - 0.275) / 0.075, 2));
+    shade -= 0.08 * cheekX * cheekHi * frontK;
+    shade += 0.14 * cheekX * cheekHollow * frontK;
+    // Subtle sculpted mouth/lip shadow & chin cleft
+    const mouthX = Math.exp(-Math.pow(ct / 0.25, 2));
+    const lipLine = Math.exp(-Math.pow((v - 0.245) / 0.024, 2));
+    const underLip = Math.exp(-Math.pow((v - 0.185) / 0.030, 2)) * Math.exp(-Math.pow(ct / 0.18, 2));
+    shade += 0.23 * mouthX * lipLine * frontK;
+    shade += 0.14 * underLip * frontK;
+    // Crisp jaw underside shadow separating jaw clearly from neck
+    if (v < 0.16) shade += 0.24 * (1 - v / 0.16);
+    if (shade >= 0) {
+      // Warm sienna-terracotta portrait shadow (R drops least, B drops most)
+      return [1 - shade * 0.72, 1 - shade * 1.02, 1 - shade * 1.18];
+    }
+    const lift = -shade;
+    return [1 + lift * 1.05, 1 + lift * 0.96, 1 + lift * 0.85];
+  };
+
+  // High-resolution sculpted adult head & face (28 radial × 12 vertical stations; occiput tucked inside hair/cap)
   const headGeo = loftMesh([
-    { cx: 0, cy: 0.048, cz: -0.018, rx: 0.035, rz: 0.041, ao: 0.90 }, // chin
-    { cx: 0, cy: 0.072, cz: -0.012, rx: 0.056, rz: 0.068, frontPush: 0.014, ao: 0.96 }, // jaw
-    { cx: 0, cy: 0.104, cz: -0.006, rx: 0.067, rz: 0.079, frontPush: 0.010, ao: 1.01 }, // cheeks
-    { cx: 0, cy: 0.132, cz: -0.004, rx: 0.071, rz: 0.083, frontPush: 0.017, ao: 1.03 }, // nose & cheekbones
-    { cx: 0, cy: 0.156, cz: -0.004, rx: 0.072, rz: 0.084, frontPush: 0.008, ao: 1.01 }, // brow & temples
-    { cx: 0, cy: 0.184, cz: -0.004, rx: 0.070, rz: 0.080, ao: 0.97 }, // forehead (tucked under cap)
-    { cx: 0, cy: 0.214, cz: -0.002, rx: 0.056, rz: 0.064, ao: 0.93 }, // upper cranium inside cap
-    { cx: 0, cy: 0.230, cz:  0.000, rx: 0.028, rz: 0.032, ao: 0.90 }, // top
-  ], 20, {
+    { cx: 0, cy: 0.042, cz: -0.015, rx: 0.030, rz: 0.036, ao: 0.78, shade: faceShade }, // under-chin base
+    { cx: 0, cy: 0.056, cz: -0.014, rx: 0.044, rz: 0.056, frontPush: 0.018, ao: 0.94, shade: faceShade }, // defined chin
+    { cx: 0, cy: 0.074, cz: -0.010, rx: 0.059, rz: 0.071, frontPush: 0.012, ao: 0.98, shade: faceShade }, // sculpted jaw corner
+    { cx: 0, cy: 0.092, cz: -0.007, rx: 0.066, rz: 0.077, frontPush: 0.011, ao: 1.00, shade: faceShade }, // lips & mouth plane
+    { cx: 0, cy: 0.109, cz: -0.005, rx: 0.070, rz: 0.081, frontPush: 0.009, ao: 1.01, shade: faceShade }, // cheeks & philtrum
+    { cx: 0, cy: 0.125, cz: -0.004, rx: 0.073, rz: 0.083, frontPush: 0.011, ao: 1.03, shade: faceShade }, // cheekbones & nose tip
+    { cx: 0, cy: 0.141, cz: -0.004, rx: 0.071, rz: 0.082, frontPush: 0.005, ao: 1.01, shade: faceShade }, // eye sockets & nasal bridge
+    { cx: 0, cy: 0.156, cz: -0.004, rx: 0.073, rz: 0.085, frontPush: 0.014, ao: 1.04, shade: faceShade }, // overhanging brow ridge
+    { cx: 0, cy: 0.172, cz: -0.004, rx: 0.072, rz: 0.082, frontPush: 0.005, ao: 1.00, shade: faceShade }, // forehead
+    { cx: 0, cy: 0.190, cz: -0.004, rx: 0.068, rz: 0.078, ao: 0.96 }, // upper forehead inside cap
+    { cx: 0, cy: 0.212, cz: -0.002, rx: 0.054, rz: 0.063, ao: 0.92 }, // cranium inside cap
+    { cx: 0, cy: 0.228, cz:  0.000, rx: 0.026, rz: 0.031, ao: 0.88 }, // crown top
+  ], 28, {
     shapeFn: (lx, lz, th, v) => {
       const sn = Math.sin(th); // -1 = face (-Z), +1 = occiput (+Z)
       const ct = Math.cos(th);
-      // Sculpted nose bridge & tip
-      if (sn < -0.78 && v > 0.28 && v < 0.65) {
-        const noseH = Math.exp(-Math.pow((v - 0.43) / 0.11, 2));
-        const noseW = Math.pow((-sn - 0.78) / 0.22, 1.5);
-        lz -= 0.019 * noseH * noseW;
-      }
-      // Subtle eye-socket hollow
-      if (sn < -0.60 && Math.abs(ct) > 0.16 && Math.abs(ct) < 0.56 && v > 0.49 && v < 0.65) {
-        lz += 0.006 * Math.sin(((v - 0.49) / 0.16) * Math.PI);
+      const act = Math.abs(ct);
+      if (sn < -0.25) {
+        const fk = Math.min(1, (-sn - 0.25) / 0.55);
+        // Defined adult jawline & slight cheek taper
+        if (v > 0.12 && v < 0.34 && act > 0.48 && act < 0.90) {
+          const jaw = Math.sin(((v - 0.12) / 0.22) * Math.PI) * Math.exp(-Math.pow((act - 0.72) / 0.16, 2));
+          lx += Math.sign(ct) * 0.007 * jaw;
+          lz -= 0.004 * jaw;
+        }
+        // Zygomatic cheekbone shelf
+        if (v > 0.34 && v < 0.54 && act > 0.34 && act < 0.82) {
+          const ck = Math.sin(((v - 0.34) / 0.20) * Math.PI) * Math.exp(-Math.pow((act - 0.56) / 0.18, 2));
+          lx += Math.sign(ct) * 0.005 * ck;
+          lz -= 0.007 * ck * fk;
+        }
+        // Sculpted nose: bridge descending from glabella to prominent nasal tip & subtle nostrils
+        if (sn < -0.72 && v > 0.34 && v < 0.67) {
+          const bridgeK = Math.exp(-Math.pow((v - 0.455) / 0.115, 2));
+          const tipK = Math.exp(-Math.pow((v - 0.422) / 0.055, 2));
+          const narrowW = Math.exp(-Math.pow(ct / 0.145, 2));
+          const flareW = Math.exp(-Math.pow((act - 0.14) / 0.075, 2)) * Math.exp(-Math.pow((v - 0.40) / 0.042, 2));
+          lz -= (0.019 * bridgeK + 0.013 * tipK) * narrowW * fk;
+          lz -= 0.008 * flareW * fk;
+        }
+        // Deepened orbital eye sockets beneath overhanging brow ridge
+        if (sn < -0.52 && act > 0.12 && act < 0.64 && v > 0.47 && v < 0.63) {
+          const sx = Math.exp(-Math.pow((act - 0.34) / 0.15, 2));
+          const sy = Math.sin(((v - 0.47) / 0.16) * Math.PI);
+          lz += 0.016 * sx * sy * fk;
+        }
+        // Prominent brow ridge arching cleanly over the sockets
+        if (sn < -0.52 && act < 0.66 && v > 0.59 && v < 0.72) {
+          const bx = Math.exp(-Math.pow(act / 0.52, 2));
+          const by = Math.sin(((v - 0.59) / 0.13) * Math.PI);
+          lz -= 0.008 * bx * by * fk;
+        }
+        // Subtle natural lips & chin cleft contour
+        if (sn < -0.75 && act < 0.32 && v > 0.16 && v < 0.32) {
+          const mx = Math.exp(-Math.pow(ct / 0.20, 2));
+          const upperLip = Math.exp(-Math.pow((v - 0.275) / 0.028, 2));
+          const mouthDip = Math.exp(-Math.pow((v - 0.245) / 0.018, 2));
+          const lowerLip = Math.exp(-Math.pow((v - 0.215) / 0.025, 2));
+          lz -= (0.005 * upperLip + 0.004 * lowerLip - 0.005 * mouthDip) * mx * fk;
+        }
       }
       return [lx, lz];
     },
   });
   g.add(new THREE.Mesh(headGeo, mats.skin));
 
-  // Subtle painted brows, understated dark eyes & ears (naturalistic, zero cartoony look)
+  // Subtle sculpted eyebrows along the brow ridge + anatomically curved human ears (helix + lobe)
   for (const side of [-1, 1]) {
     const browPts = [
-      new THREE.Vector3(side * 0.014, 0.155, -0.086),
-      new THREE.Vector3(side * 0.031, 0.158, -0.081),
-      new THREE.Vector3(side * 0.047, 0.153, -0.070),
+      new THREE.Vector3(side * 0.012, 0.154, -0.095),
+      new THREE.Vector3(side * 0.031, 0.158, -0.088),
+      new THREE.Vector3(side * 0.049, 0.153, -0.074),
     ];
-    g.add(new THREE.Mesh(loftAlongCurve(browPts, [0.0030, 0.0040, 0.0026], 6, { aoFn: () => 0.92 }), mats.hair));
+    g.add(new THREE.Mesh(loftAlongCurve(browPts, [0.0032, 0.0044, 0.0026], 6, { aoFn: () => 0.88 }), mats.hair));
 
-    const eyeGeo = loftMesh([
-      { cx: 0, cy: -0.004, cz: 0, rx: 0.0055, rz: 0.004, ao: 0.85 },
-      { cx: 0, cy:  0.000, cz: 0, rx: 0.0075, rz: 0.005, ao: 0.92 },
-      { cx: 0, cy:  0.004, cz: 0, rx: 0.0055, rz: 0.004, ao: 0.85 },
+    // Curved C-shaped outer ear helix & soft lobe tucked cleanly at side of head
+    const earG = new THREE.Group();
+    earG.position.set(side * 0.070, 0.130, 0.006);
+    earG.rotation.y = side * -0.26;
+    earG.rotation.z = side * -0.12;
+    const helixPts = [
+      new THREE.Vector3(0.000, -0.024, -0.004), // ear lobe
+      new THREE.Vector3(side * 0.006, -0.016,  0.006), // lower rim
+      new THREE.Vector3(side * 0.010,  0.002,  0.012), // back helix curve
+      new THREE.Vector3(side * 0.008,  0.020,  0.007), // upper helix
+      new THREE.Vector3(side * 0.002,  0.024, -0.005), // front ear root
+    ];
+    earG.add(new THREE.Mesh(loftAlongCurve(helixPts, [0.0065, 0.0060, 0.0058, 0.0055, 0.0045], 8, { aoFn: () => 0.96 }), mats.skin));
+    // Soft recessed ear concha backing
+    const conchaGeo = loftMesh([
+      { cx: 0, cy: -0.020, cz: 0.001, rx: 0.004, rz: 0.008, ao: 0.76 },
+      { cx: 0, cy:  0.000, cz: 0.003, rx: 0.006, rz: 0.012, ao: 0.72 },
+      { cx: 0, cy:  0.019, cz: 0.001, rx: 0.004, rz: 0.009, ao: 0.78 },
     ], 8);
-    const eye = new THREE.Mesh(eyeGeo, mats.eye);
-    eye.position.set(side * 0.028, 0.141, -0.0845);
-    g.add(eye);
-
-    const earGeo = loftMesh([
-      { cx: 0, cy: -0.021, cz: 0, rx: 0.007, rz: 0.010, ao: 0.92 },
-      { cx: 0, cy:  0.000, cz: 0.002, rx: 0.011, rz: 0.015, ao: 1.00 },
-      { cx: 0, cy:  0.021, cz: 0.000, rx: 0.008, rz: 0.012, ao: 0.96 },
-    ], 10);
-    const ear = new THREE.Mesh(earGeo, mats.skin);
-    ear.position.set(side * 0.070, 0.136, 0.004);
-    ear.rotation.z = side * -0.18;
-    g.add(ear);
+    earG.add(new THREE.Mesh(conchaGeo, mats.skin));
+    g.add(earG);
   }
 
   // Full sculpted nape hair & sideburns enveloping the back of the head cleanly under the flat cap
@@ -519,13 +624,13 @@ function buildHeadGroup(mats) {
   });
   g.add(new THREE.Mesh(hairGeo, mats.hair));
 
-  // Classic Scottish Herringbone Tweed Flat Cap sitting snugly over the upper head & hair
+  // Classic Scottish Herringbone Tweed Flat Cap sitting naturally just above the sculpted brow
   const capGroup = new THREE.Group();
-  capGroup.position.set(0, 0.168, -0.004);
-  capGroup.rotation.x = 0.08;
+  capGroup.position.set(0, 0.176, -0.002);
+  capGroup.rotation.x = 0.03;
   const crownGeo = loftMesh([
-    { cx: 0, cy: -0.008, cz:  0.010, rx: 0.083, rz: 0.102, ao: 0.88 }, // snug rear band over hair
-    { cx: 0, cy:  0.014, cz: -0.006, rx: 0.096, rz: 0.118, frontPush: 0.025, ao: 0.99 }, // soft tweed fullness
+    { cx: 0, cy: -0.012, cz:  0.012, rx: 0.083, rz: 0.104, ao: 0.88 }, // snug rear band over hair
+    { cx: 0, cy:  0.012, cz: -0.006, rx: 0.096, rz: 0.118, frontPush: 0.025, ao: 0.99 }, // soft tweed fullness
     { cx: 0, cy:  0.042, cz: -0.012, rx: 0.100, rz: 0.124, frontPush: 0.024, ao: 1.05 }, // broad flat-cap crown
     { cx: 0, cy:  0.066, cz: -0.006, rx: 0.076, rz: 0.095, ao: 1.06 }, // gentle dome
     { cx: 0, cy:  0.078, cz:  0.000, rx: 0.032, rz: 0.040, ao: 1.04 }, // soft top
@@ -650,7 +755,6 @@ export function createGolfer(scene) {
     collar:   makePainterlyMat(COLLARS[0],  'collar',  { vertexColors: true }),
     skin:     makePainterlyMat(0xe7bc98,    'skin',    { vertexColors: true }),
     hair:     makePainterlyMat(0x685d53,    'tweed',   { vertexColors: true }),
-    eye:      makePainterlyMat(0x3a322c,    'plain',   { vertexColors: true }),
     belt:     makePainterlyMat(0x543826,    'leather', { vertexColors: true }),
     shoe:     makePainterlyMat(0x744b30,    'leather', { vertexColors: true }),
     saddle:   makePainterlyMat(0x4b301f,    'leather', { vertexColors: true }),
