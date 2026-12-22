@@ -120,7 +120,7 @@ export function attachAO(uniforms, data, quality) {
 
 export const PALETTE = {
   green: '#6c9f48', fringe: '#76934a', fair: '#8a9752', semi: '#8d9156', rough: '#9a9862', rough2: '#b5a370',
-  deep: '#c0aa74', dune: '#a5ab8c', gorse: '#384424', sand: '#ead9a6', beach: '#eadcb6', wet: '#b9a983', turf: '#66763a',
+  deep: '#c0aa74', dune: '#a5ab8c', gorse: '#52623a', sand: '#ead9a6', beach: '#eadcb6', wet: '#b9a983', turf: '#66763a',
   farm1: '#7c9b4a', farm2: '#a7a85e', farm3: '#5f8a3d',
 };
 
@@ -243,7 +243,9 @@ vec3 terrainColor() {
   float blow = smoothstep(0.62, 0.7, n2.a * 0.7 + n1.g * 0.3);
   marram = mix(marram, cBeach * (0.92 + 0.1 * n3.g), blow);
   col = mix(col, marram, wDune);
-  col = mix(col, cGorse * (0.7 + 0.45 * n2.r), wGorse);
+  // Soft mossy heather-olive earth under gorse beds (never dark black smudges on distant hillsides)
+  vec3 gorseBed = mix(cGorse * (0.88 + 0.24 * n2.r), vec3(0.56, 0.58, 0.34), smoothstep(0.55, 0.85, n3.r) * 0.28);
+  col = mix(col, gorseBed, wGorse * 0.78);
   // farmland beyond the boundary (out-of-bounds class: mow ~0.04, wild ~0.45): a patchwork of barley, stubble and
   // pasture on the same 190 x 140 m field grid as the dry-stone dykes and the far farmland
   if (inside) {

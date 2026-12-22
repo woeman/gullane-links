@@ -327,16 +327,16 @@ export function makeHoleFurniture(holes, heightAt, teeSets, data = null) {
 }
 
 // ---------- gorse (instanced) ----------
-// A gorse bush: a cluster of spiky lumps with dark, self-shadowed feet, lit olive tops and patches of chrome-yellow bloom.
-function gorseGeometry(detail = 1, lumps = 3, seed = 9) {
+// Soft, pillowy Scottish links gorse clumps: rounded organic dark-green foliage cushions with a
+// gentle dusting of warm yellow blossom that stays soft dark green (never black specks) on far hills.
+function gorseGeometry(detail = 1, lumps = 3, seed = 9, isFar = false) {
   const rng = mulberry32(seed);
-  const L = [{ x: 0, z: 0, r: 1, h: 1 }];
+  const L = [{ x: 0, z: 0, r: isFar ? 1.12 : 1.0, h: isFar ? 0.92 : 1.0 }];
   for (let i = 1; i < lumps; i++) {
-    const a = rng() * 6.283, d = 0.5 + rng() * 0.45;
-    L.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 0.5 + rng() * 0.35, h: 0.55 + rng() * 0.4 });
+    const a = rng() * 6.283, d = (isFar ? 0.55 : 0.48) + rng() * 0.42;
+    L.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: (isFar ? 0.65 : 0.52) + rng() * 0.34, h: 0.56 + rng() * 0.36 });
   }
-  const foot = new THREE.Color('#1f2a16'), dark = new THREE.Color('#2c3c1b'), mid = new THREE.Color('#3d5223'), top = new THREE.Color('#566c2e');
-  const yel = new THREE.Color('#f4c62e'), yel2 = new THREE.Color('#e5a51c');
+  const foot = new THREE.Color('#25391e'), dark = new THREE.Color('#2f4823'), mid = new THREE.Color('#3b5629'), top = new THREE.Color('#4c6a31');
   const tmp = new THREE.Color();
   const parts = [];
   for (const l of L) {
@@ -344,26 +344,22 @@ function gorseGeometry(detail = 1, lumps = 3, seed = 9) {
     const pos = g.attributes.position, nrm = new Float32Array(pos.count * 3);
     const col = new Float32Array(pos.count * 3), bl = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      // lumpy + spiky silhouette, keyed on position so shared corners move together
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      // Smooth billowing foliage cushions (zero spiky/blocky shards)
       const wx = x * l.r + l.x, wz = z * l.r + l.z;
-      const n = perlin2(wx * 2.2 + y * 1.3, wz * 2.2 - y) * 0.3 + perlin2(wx * 6.0 + y * 4.0, wz * 6.0) * 0.14;
-      const spike = (Math.abs(Math.sin(x * 41.3 + y * 17.9 + z * 29.1) * 43758.5) % 1) * 0.2 * (detail > 0 ? 1 : 0.4);
-      const r = 1 + n + spike;
+      const n = perlin2(wx * 2.0 + y * 1.2, wz * 2.0 - y) * 0.24 + perlin2(wx * 4.8 + y * 3.2, wz * 4.8) * (isFar ? 0.06 : 0.11);
+      const r = 1 + n;
       let yy = y * r;
-      if (yy < -0.2) yy = -0.2 + (yy + 0.2) * 0.25;
-      const px = l.x + x * r * l.r, py = (yy * 0.82 + 0.28) * l.h * l.r, pz = l.z + z * r * l.r;
+      if (yy < -0.18) yy = -0.18 + (yy + 0.18) * 0.25;
+      const px = l.x + x * r * l.r, py = (yy * 0.80 + 0.28) * l.h * l.r, pz = l.z + z * r * l.r;
       pos.setXYZ(i, px, py, pz);
-      // soft foliage normals: mostly outward from the bush centre
-      const ox = px * 0.8, oy = py - 0.15, oz = pz * 0.8, ol = Math.hypot(ox, oy, oz) || 1;
+      // Soft upward-biased foliage normals so bush crowns & flanks catch sky light instead of crushing dark
+      const ox = px * 0.72, oy = py + (isFar ? 0.55 : 0.28), oz = pz * 0.72, ol = Math.hypot(ox, oy, oz) || 1;
       nrm[i * 3] = ox / ol; nrm[i * 3 + 1] = oy / ol; nrm[i * 3 + 2] = oz / ol;
-      const hk = Math.max(0, Math.min(1, py / (0.95 * l.h * l.r + 0.05)));
-      tmp.copy(foot).lerp(dark, Math.min(1, hk * 2.2)).lerp(mid, Math.max(0, hk * 1.6 - 0.5)).lerp(top, Math.max(0, hk - 0.6) * 1.6 + n * 0.5);
-      const h = Math.abs(Math.sin(px * 12.9898 + py * 78.233 + pz * 37.719) * 43758.5453) % 1;
-      const bloom = perlin2(px * 2.4 + 7.0 + seed, pz * 2.4 - py * 1.5);
-      // bloom amount lives in the vertex colour's alpha-like channel: we store it by pushing the colour toward yellow a little;
-      // the speckled flowers themselves are drawn by the gorse shader (makeGorseMaterial)
-      bl[i] = hk > 0.25 ? Math.max(0, Math.min(1, (bloom + 0.15) * 2.2)) * Math.min(1, (hk - 0.25) * 3) : 0;
+      const hk = Math.max(0, Math.min(1, py / (0.92 * l.h * l.r + 0.06)));
+      tmp.copy(foot).lerp(dark, Math.min(1, hk * 2.0)).lerp(mid, Math.max(0, hk * 1.5 - 0.35)).lerp(top, Math.max(0, hk - 0.55) * 1.4 + n * 0.30);
+      const bloom = perlin2(px * 2.1 + 7.0 + seed, pz * 2.1 - py * 1.2);
+      bl[i] = hk > 0.28 ? Math.max(0, Math.min(1, (bloom + 0.32) * 1.85)) * Math.min(1, (hk - 0.28) * 2.8) : 0;
       col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
     }
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
@@ -374,57 +370,84 @@ function gorseGeometry(detail = 1, lumps = 3, seed = 9) {
   }
   const g = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
-  // mix the soft outward normals with the faceted ones: reads as rough sprays, not a smooth dome
+  // Blend mostly soft dome normals with gentle spray facets so clumps read soft and organic at all ranges
   const soft = g.attributes.normal.array.slice();
   g.computeVertexNormals();
   const nn = g.attributes.normal.array;
+  const softW = isFar ? 0.84 : 0.68;
+  const facW = 1 - softW;
   for (let i = 0; i < nn.length; i += 3) {
-    const x = soft[i] * 0.55 + nn[i] * 0.45, y = soft[i + 1] * 0.55 + nn[i + 1] * 0.45, z = soft[i + 2] * 0.55 + nn[i + 2] * 0.45, l = Math.hypot(x, y, z) || 1;
+    const x = soft[i] * softW + nn[i] * facW, y = soft[i + 1] * softW + nn[i + 1] * facW, z = soft[i + 2] * softW + nn[i + 2] * facW, l = Math.hypot(x, y, z) || 1;
     nn[i] = x / l; nn[i + 1] = y / l; nn[i + 2] = z / l;
   }
   g.computeBoundingSphere();
   return g;
 }
 
-// Gorse shading: spiky dark-green grain and speckled chrome-yellow flowers drawn per fragment in bush space,
-// fading to their average colour with distance (no shimmer).
+// Smooth painterly gorse shading: continuous organic foliage variation (zero voxel blocks) with a
+// subtle sprinkling of warm yellow flowers and sky-tinted shadow bounce so distant clumps read as
+// soft dark green mounds with a touch of yellow, never black specks.
 function makeGorseMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aBloom; varying float vBloom; varying vec3 vLP; varying float vSeed;')
+      .replace('#include <common>', '#include <common>\nattribute float aBloom; varying float vBloom; varying vec3 vLP; varying float vSeed; varying vec3 vWN; varying float vCamD;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vBloom = aBloom; vLP = position;
         #ifdef USE_INSTANCING
           vSeed = fract(instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.291);
+          vec4 gwp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+          vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
         #else
           vSeed = 0.5;
-        #endif`);
+          vec4 gwp = modelMatrix * vec4(transformed, 1.0);
+          vWN = normalize(mat3(modelMatrix) * objectNormal);
+        #endif
+        vCamD = length(cameraPosition - gwp.xyz);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying float vBloom; varying vec3 vLP; varying float vSeed;
-float gh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
+varying float vBloom; varying vec3 vLP; varying float vSeed; varying vec3 vWN; varying float vCamD;
+float gh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float gnoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(gh(i + vec3(0,0,1)), gh(i + vec3(1,0,1)), f.x), mix(gh(i + vec3(0,1,1)), gh(i + vec3(1,1,1)), f.x), f.y),
+    f.z
+  );
+}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
-        vec3 q = vLP * 9.0 + vSeed * 31.0;
+        vec3 q = vLP * 6.0 + vSeed * 19.0;
         float fw = length(fwidth(q));
-        float k = 1.0 - smoothstep(0.7, 2.0, fw);
-        float s1 = gh(floor(q)), s2 = gh(floor(q * 0.5) + 7.0);
-        // clumpy foliage: dark pockets between sprays (two octaves, stable with distance)
-        vec3 cq = vLP * 2.6 + vSeed * 9.0;
-        float cl = gh(floor(cq)) * 0.5 + gh(floor(cq * 0.5 + 3.0)) * 0.5;
-        float kc = 1.0 - smoothstep(0.5, 1.3, length(fwidth(cq)));
-        diffuseColor.rgb *= mix(0.8, 0.45 + 0.75 * cl, kc);
-        // per-bush bloom: some bushes are ablaze, some just starting
-        float amt = clamp(vBloom * (0.25 + 1.3 * vSeed * vSeed), 0.0, 1.0);
-        vec3 fl = mix(vec3(0.98, 0.76, 0.12), vec3(0.93, 0.6, 0.07), s2);
-        float on = step(1.0 - amt * 0.55, s1);
-        vec3 near = mix(diffuseColor.rgb * (0.7 + 0.6 * s2), fl, on);
-        vec3 avg = mix(diffuseColor.rgb * 0.92, fl * 0.8, amt * 0.5);
-        diffuseColor.rgb = mix(avg, near, k);
+        float k = 1.0 - smoothstep(0.6, 1.8, fw);
+        float s1 = gnoise(q);
+        float s2 = gnoise(q * 0.45 + 4.3);
+        // Soft painterly dark-green foliage variation (continuous noise, never crushing to black)
+        float cl = gnoise(vLP * 2.2 + vSeed * 7.0);
+        diffuseColor.rgb *= mix(0.92, 0.78 + 0.30 * cl, k);
+        // Natural Scottish gorse blossom: gentle warm butter-yellow clusters on upper sunlit crowns
+        float amt = clamp(vBloom * (0.45 + 0.70 * vSeed), 0.0, 1.0);
+        vec3 fl = mix(vec3(0.96, 0.80, 0.20), vec3(0.88, 0.66, 0.14), s2);
+        float on = smoothstep(0.66 - amt * 0.26, 0.82 - amt * 0.20, s1) * smoothstep(0.08, 0.32, amt);
+        vec3 near = mix(diffuseColor.rgb * (0.86 + 0.24 * s2), fl, on * 0.84);
+        // Far clumps: soft dark olive-green cushions with a tasteful dusting of yellow on upper crowns
+        float crown = smoothstep(0.28, 0.88, clamp(vWN.y, 0.0, 1.0));
+        float farYel = amt * (0.14 + 0.26 * crown);
+        vec3 farBase = mix(diffuseColor.rgb * vec3(0.94, 1.02, 0.90), fl * 0.92, farYel);
+        diffuseColor.rgb = mix(farBase, near, k);
+      }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        // Calibrated soft sky-bounce keeps distant gorse soft dark green (never pitch-black specks, never bright lime)
+        float skyF = 0.5 + 0.5 * clamp(vWN.y, -1.0, 1.0);
+        float farK = smoothstep(65.0, 260.0, vCamD);
+        vec3 skyFill = mix(vec3(0.24, 0.30, 0.24), vec3(0.46, 0.52, 0.44), skyF);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * skyFill * mix(0.36, 0.56, farK);
       }`);
   };
-  mat.customProgramCacheKey = () => 'gullane-gorse2';
+  mat.customProgramCacheKey = () => 'gullane-gorse4';
   return mat;
 }
 
@@ -449,20 +472,21 @@ export function makeGorse(data, quality) {
   for (let k = 0; k < total && mats.length / 16 < max; k++) {
     if (rng() > keep) continue;
     const x = cands[k * 2], z = cands[k * 2 + 1];
-    const s = 0.9 + rng() * 1.1;
+    const s = 0.95 + rng() * 1.15;
     const y = heightAt(x, z) - 0.25 * s;
-    const m = new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set((rng() - 0.5) * 0.12, rng() * 6.28, (rng() - 0.5) * 0.12)), S.set(s * (0.8 + rng() * 0.6), s * (0.6 + rng() * 0.55), s * (0.8 + rng() * 0.6)));
+    const m = new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set((rng() - 0.5) * 0.12, rng() * 6.28, (rng() - 0.5) * 0.12)), S.set(s * (0.85 + rng() * 0.6), s * (0.62 + rng() * 0.52), s * (0.85 + rng() * 0.6)));
     mats.push(...m.elements);
   }
   const n = mats.length / 16;
   const arr = new Float32Array(mats);
   const mat = makeGorseMaterial();
-  // near: rounder bushes; far: 20-triangle blobs
+  // near: detailed 3-lump cushions; far: soft organic 2-lump cushions (no spiky black shards or dark cast blobs)
   const nearR = { low: 0, medium: 110, high: 160 }[quality] ?? 110;
-  const near = new THREE.InstancedMesh(gorseGeometry(1, 3, 9), mat, Math.max(1, Math.min(n, quality === 'high' ? 900 : 500)));
-  const far = new THREE.InstancedMesh(gorseGeometry(0, quality === 'high' ? 2 : 1, 9), mat, Math.max(1, n));
+  const near = new THREE.InstancedMesh(gorseGeometry(1, 3, 9, false), mat, Math.max(1, Math.min(n, quality === 'high' ? 900 : 500)));
+  const far = new THREE.InstancedMesh(gorseGeometry(1, 2, 13, true), mat, Math.max(1, n));
   near.count = 0; far.count = 0;
-  for (const im of [near, far]) { im.castShadow = quality !== 'low'; im.receiveShadow = true; im.frustumCulled = false; }
+  near.castShadow = quality !== 'low'; near.receiveShadow = true; near.frustumCulled = false;
+  far.castShadow = false; far.receiveShadow = true; far.frustumCulled = false;
   near.name = 'gorse'; far.name = 'gorseFar';
   const group = new THREE.Group(); group.add(far, near); group.name = 'gorseGroup';
   let lx = 1e9, lz = 1e9;
