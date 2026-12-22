@@ -504,6 +504,8 @@ export class Session {
   updateFlight(dt) {
     const f = this.flight; const fr = f.result.frames;
     if (f.impactSynced) { f.impactSynced = false; } else { f.t += dt * this.timeScale; }
+    // Never let floating-point drift launch the ball before the golfer's clubhead reaches impact
+    if (!f.struck && this.golfer?.mode === 'down') f.t = Math.min(f.t, -1e-4);
     // Keep ball pinned at address until the exact frame the clubhead reaches impact (f.t >= 0)
     if (f.t < 0) {
       this.ballPos = (f.pos || (f.pos = new THREE.Vector3())).copy(fr[0].p);
