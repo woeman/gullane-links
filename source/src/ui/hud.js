@@ -9,7 +9,7 @@ export function createHud(root, cb, getPortrait) {
   el.hole = h('div', { class: 'hud-hole' });
   el.player = h('div', { class: 'hud-player' });
   el.tl = h('div', { class: 'hud-panel hud-tl' }, el.hole, el.player);
-  el.windArrow = h('div', { class: 'wind-arrow', html: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/><path d="M20 5 L28 21 L22 19 L22 34 L18 34 L18 19 L12 21 Z" fill="#fff"/></svg>' });
+  el.windArrow = h('div', { class: 'wind-arrow', html: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5"/><path d="M20 5 L28 21 L22 19 L22 34 L18 34 L18 19 L12 21 Z" fill="currentColor"/></svg>' });
   el.windText = h('div', { class: 'wind-text' });
   el.wind = h('div', { class: 'hud-panel hud-wind', title: 'Wind' }, el.windArrow, el.windText);
   el.btns = h('div', { class: 'hud-btns' },
@@ -21,10 +21,10 @@ export function createHud(root, cb, getPortrait) {
   el.caddie = h('div', { class: 'hud-caddie' }, el.portrait, el.bubble);
   el.clubName = h('span', { class: 'club-name' }); el.clubDist = h('span', { class: 'club-dist' }); el.clubTag = h('span', { class: 'club-tag' });
   el.club = h('button', { class: 'club-current', type: 'button', 'aria-label': 'Choose club', onClick: (e) => { e.stopPropagation(); toggleClubs(); } }, el.clubName, el.clubDist, el.clubTag);
-  el.clubBar = h('div', { class: 'club-bar' },
+  el.clubSteps = h('div', { class: 'club-steps' },
     h('button', { class: 'hud-btn club-step', type: 'button', 'aria-label': 'Previous club', onClick: (e) => { e.stopPropagation(); cb.onClubStep(-1); } }, '−'),
-    el.club,
     h('button', { class: 'hud-btn club-step', type: 'button', 'aria-label': 'Next club', onClick: (e) => { e.stopPropagation(); cb.onClubStep(1); } }, '+'));
+  el.clubBar = h('div', { class: 'club-bar' }, el.club, el.clubSteps);
   const aimBtn = (d) => {
     const b = btn(d < 0 ? 'left' : 'right', d < 0 ? 'Aim left' : 'Aim right', () => {}, 'aim-btn');
     let timer = null; const stop = () => { clearInterval(timer); timer = null; };
@@ -32,14 +32,16 @@ export function createHud(root, cb, getPortrait) {
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stop));
     return b;
   };
-  el.bottom = h('div', { class: 'hud-bottom' }, aimBtn(-1), el.clubBar, aimBtn(1));
+  el.aimRow = h('div', { class: 'aim-row' }, aimBtn(-1), aimBtn(1));
+  el.bottom = h('div', { class: 'hud-bottom' }, el.clubBar, el.aimRow);
+  el.side = h('div', { class: 'hud-side' }, el.info, el.bottom);
   el.extra = h('div', { class: 'hud-extra' });
   el.hint = h('div', { class: 'hud-hint' });
   el.clubGrid = h('div', { class: 'club-grid hidden', onClick: (e) => e.stopPropagation() });
   el.msg = h('div', { class: 'hud-msg hidden' });
   el.result = h('div', { class: 'hud-result hidden' });
   el.skip = h('div', { class: 'hud-skip hidden' }, 'Tap to skip flyover');
-  const wrap = h('div', { class: 'hud' }, el.tl, el.tr, el.info, el.caddie, el.extra, el.hint, el.bottom, el.clubGrid, el.msg, el.result, el.skip);
+  const wrap = h('div', { class: 'hud' }, el.tl, el.tr, el.side, el.caddie, el.extra, el.hint, el.clubGrid, el.msg, el.result, el.skip);
   root.append(wrap);
 
   let bubbleTimer = null, msgTimer = null, resultTimer = null, queueTimer = null; let lastSay = null; let mood = null;
@@ -49,14 +51,21 @@ export function createHud(root, cb, getPortrait) {
     if (typeof p === 'string' && p.trim().startsWith('<')) el.portrait.innerHTML = p;
     else rc(el.portrait, h('img', { src: p, alt: 'Caddie' }));
   }
-  function hideBubble() { el.bubble.classList.remove('show'); clearTimeout(bubbleTimer); }
+  function hideBubble() { el.bubble.classList.remove('show'); wrap.classList.remove('has-bubble'); clearTimeout(bubbleTimer); }
   function toggleClubs(force) { const show = force ?? el.clubGrid.classList.contains('hidden'); el.clubGrid.classList.toggle('hidden', !show); }
   setPortrait('neutral');
 
   const hud = {
     el: wrap,
-    setMode(m) { wrap.dataset.mode = m; if (m !== 'aim') toggleClubs(false); },
-    setHole({ title, sub }) { rc(el.hole, h('div', { class: 'hole-title' }, title), h('div', { class: 'hole-sub' }, sub)); },
+    setMode(m) { wrap.dataset.mode = m; if (m !== 'aim') { toggleClubs(false); wrap.classList.remove('swinging'); } },
+    setSwinging(active) { wrap.classList.toggle('swinging', !!active); if (active) toggleClubs(false); },
+    setHole({ title, sub }) {
+      const tLen = (title || '').length;
+      const sLen = (sub || '').length;
+      const tCls = tLen > 20 ? 'len-lg' : tLen > 13 ? 'len-md' : '';
+      const sCls = sLen > 30 ? 'len-lg' : sLen > 22 ? 'len-md' : '';
+      rc(el.hole, h('div', { class: `hole-title ${tCls}`.trim() }, title), h('div', { class: `hole-sub ${sCls}`.trim() }, sub));
+    },
     setPlayer({ name, color, vsPar, stroke, extra }) {
       rc(el.player, h('span', { class: 'pdot', style: { background: color } }), h('span', { class: 'pname' }, name),
         vsPar !== undefined ? h('span', { class: `pscore ${vsPar < 0 ? 'under' : vsPar > 0 ? 'over' : ''}` }, fmtVsPar(vsPar)) : null,
@@ -64,10 +73,12 @@ export function createHud(root, cb, getPortrait) {
     },
     setWind({ mph, rel }) { el.windArrow.style.transform = `rotate(${rel}rad)`; el.windText.textContent = `${Math.round(mph)} mph`; },
     setInfo({ toPin, playsLike, lie, label = 'To pin', unit = 'yds' }) {
-      rc(el.info,
-        h('div', { class: 'info-item big' }, h('small', {}, label), h('b', {}, `${toPin}`), h('i', {}, ` ${unit}`)),
+      const meta = h('div', { class: 'info-meta' },
         playsLike !== undefined && playsLike !== null ? h('div', { class: 'info-item' }, h('small', {}, 'Plays'), h('b', {}, `${playsLike}`)) : null,
         h('div', { class: 'info-item' }, h('small', {}, 'Lie'), h('b', {}, LIE_NAMES[lie] || lie || '')));
+      rc(el.info,
+        h('div', { class: 'info-item big' }, h('small', {}, label), h('div', { class: 'info-val' }, h('b', {}, `${toPin}`), h('i', {}, ` ${unit}`))),
+        meta);
     },
     setClubs(bag, cur, sug, carryOf) {
       const c = bag[cur];
@@ -77,7 +88,7 @@ export function createHud(root, cb, getPortrait) {
         onClick: (e) => { e.stopPropagation(); toggleClubs(false); cb.onClubPick(i); } }, h('b', {}, b.short || b.id), h('small', {}, b.id === 'PT' ? 'Putt' : `${Math.round(carryOf(b))}`))));
     },
     say(text, m = 'neutral', ms = 5200) {
-      if (!text) return; lastSay = { text, m }; setPortrait(m); el.bubble.textContent = text; el.bubble.classList.add('show');
+      if (!text) return; lastSay = { text, m }; setPortrait(m); el.bubble.textContent = text; el.bubble.classList.add('show'); wrap.classList.add('has-bubble');
       clearTimeout(bubbleTimer); bubbleTimer = setTimeout(hideBubble, ms + text.length * 25);
     },
     // several bubbles in a row (hole intro: intro line, local note, wind read)

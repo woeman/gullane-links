@@ -85,13 +85,17 @@ function pyramid(w, h) {
 
 // ---------- the material ----------
 export function makeArtMaterial() {
+  const uniforms = { uEveningGlow: { value: 0 } };
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.userData.uniforms = uniforms;
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uEveningGlow = uniforms.uEveningGlow;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aMat; varying float vMat; varying vec3 vBW; varying vec3 vBN;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvMat = aMat; vBW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+uniform float uEveningGlow;
 varying float vMat; varying vec3 vBW; varying vec3 vBN;
 float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -146,18 +150,29 @@ vec2 courses(vec2 uv, float ch, float ul, float jw, float jitter) {
       vec2 wu = abs(n.y) > 0.5 ? vBW.xz : uv;
       float g = bn(vec2(wu.x * 1.5 + wu.y * 1.5, (wu.y - wu.x) * 30.0));
       c *= 0.82 + 0.3 * g;
-    } else if (m == 7) {   // glass: dark with a sky reflection that varies by pane
+    } else if (m == 7) {   // glass: sky reflection by day, soft warm cottage/clubhouse glow at evening
       vec3 V = normalize(cameraPosition - vBW);
       float f = pow(1.0 - abs(dot(V, n)), 3.0);
-      c = mix(c, vec3(0.62, 0.72, 0.82), 0.25 + 0.55 * f) * (0.75 + 0.5 * bh(floor(uv * vec2(1.6, 1.4))));
+      float pane = bh(floor(uv * vec2(1.4, 1.2)));
+      c = mix(c, vec3(0.62, 0.72, 0.82), 0.25 + 0.55 * f) * (0.75 + 0.5 * pane);
+      float lit = step(0.32, pane) * uEveningGlow;
+      c = mix(c, vec3(1.15, 0.82, 0.42), lit * 0.78);
     } else if (m == 8) {   // leaves: clumpy light and dark
       c *= 0.75 + 0.5 * bn(vBW.xz * 1.6 + vBW.y * 1.3);
     }
     diffuseColor.rgb = c;
   }
-}`);
+}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (int(vMat + 0.5) == 7 && uEveningGlow > 0.01) {
+          vec3 en = normalize(vBN);
+          vec2 et = normalize(vec2(-en.z, en.x) + vec2(1e-4, 0.0));
+          vec2 euv = abs(en.y) < 0.92 ? vec2(dot(vBW.xz, et), vBW.y) : vBW.xz;
+          float litP = step(0.35, bh(floor(euv * vec2(1.4, 1.2))));
+          totalEmissiveRadiance += vec3(0.95, 0.62, 0.24) * litP * uEveningGlow * 0.55;
+        }`);
   };
-  mat.customProgramCacheKey = () => 'gullane-art1';
+  mat.customProgramCacheKey = () => 'gullane-art2';
   return mat;
 }
 
@@ -418,11 +433,60 @@ export function makeBuildings(env, heightAt, data = null, quality = 'medium') {
     const wx = env.villageE + 3;
     dyke(ab, [{ x: wx, z: 96 }, { x: wx + 1.5, z: 220 }, { x: wx - 0.5, z: 360 }, { x: wx + 1, z: z1 - 6 }], heightAt, { seed: 5 });
     dyke(ab, [{ x: wx + 9, z: 96 }, { x: wx + 9.5, z: z1 - 6 }], heightAt, { seed: 6, h: 1.0 });
+
+    // Distant East Lothian coastal & inland hamlets + Scots pine shelterbelt copses (well outside play, 0 extra draw calls)
+    const hamlets = [
+      { cx: 520, cz: 360, n: low ? 5 : 9, spire: true },    // Dirleton-style hamlet east
+      { cx: -650, cz: 1520, n: low ? 4 : 8, spire: false }, // Aberlady / inland farmstead south
+      { cx: -2150, cz: 1480, n: low ? 4 : 7, spire: true }, // coastal bay hamlet south-west
+    ];
+    for (const hm of hamlets) {
+      for (let i = 0; i < hm.n; i++) {
+        const a = (i / hm.n) * Math.PI * 2 + rng() * 0.5;
+        const rad = 18 + rng() * 82;
+        const hx = hm.cx + Math.cos(a) * rad, hz = hm.cz + Math.sin(a) * rad;
+        if (heightAt(hx, hz) < 2.5) continue;
+        const hyaw = (rng() - 0.5) * 0.5;
+        kit.house({
+          x: hx, z: hz, yaw: hyaw, w: 8 + rng() * 5, d: 6.5 + rng() * 2, storeys: rng() < 0.45 ? 2 : 1,
+          wall: rng() < 0.7 ? 'harl' : 'rubble', wallColor: PAL.harl[(rng() * PAL.harl.length) | 0],
+          roof: rng() < 0.55 ? 'pantile' : 'slate', chimneys: 1, dormers: 0, rng,
+        });
+        const tx = hx + (rng() - 0.5) * 26, tz = hz + (rng() - 0.5) * 26;
+        if (!low && rng() < 0.7 && heightAt(tx, tz) > 2.5) addTree(ab, tx, tz, heightAt, rng, rng() < 0.45 ? 'pine' : 'broad');
+      }
+      if (hm.spire && heightAt(hm.cx, hm.cz) > 2.5) {
+        const k2 = kit.house({ x: hm.cx, z: hm.cz, yaw: 0.2, w: 16, d: 7.5, storeys: 1, wall: 'rubble', roof: 'slate', chimneys: 0, rng });
+        k2.at(-9.5, 7, 0, 4.4, 14, 4.4, PAL.whin, MAT.RUBBLE);
+        const tp2 = k2.loc(-9.5, 14, 0);
+        ab.add(pyramid(4.8, 5.5), PAL.slate, M4(tp2[0], tp2[1], tp2[2], 0.2), MAT.SLATE);
+      }
+      // Shelterbelt trees framing each distant hamlet
+      const nTrees = low ? 5 : 11;
+      for (let t = 0; t < nTrees; t++) {
+        const a = rng() * Math.PI * 2, r = 45 + rng() * 95;
+        const tx = hm.cx + Math.cos(a) * r, tz = hm.cz + Math.sin(a) * r;
+        if (heightAt(tx, tz) > 2.5) addTree(ab, tx, tz, heightAt, rng, rng() < 0.55 ? 'pine' : 'broad');
+      }
+    }
+    // Scattered organic woodland shelterbelts along distant inland farmland well outside the course
+    const copses = [
+      { cx: 180, cz: 780, n: low ? 4 : 9 },
+      { cx: -1240, cz: 1320, n: low ? 4 : 8 },
+      { cx: 420, cz: -280, n: low ? 3 : 7 },
+    ];
+    for (const cp of copses) {
+      for (let t = 0; t < cp.n; t++) {
+        const tx = cp.cx + (rng() - 0.5) * 95, tz = cp.cz + (rng() - 0.5) * 60;
+        if (heightAt(tx, tz) > 2.5) addTree(ab, tx, tz, heightAt, rng, rng() < 0.6 ? 'pine' : 'broad');
+      }
+    }
   }
   // field dykes on the farmland beyond the course boundary (out of bounds land), on a rotated field grid
   const mat = makeArtMaterial();
   const group = new THREE.Group();
   group.name = 'buildings';
+  group.userData.uniforms = mat.userData.uniforms;
   const g = ab.build();
   if (g) { const mesh = new THREE.Mesh(g, mat); mesh.castShadow = !low; mesh.receiveShadow = true; mesh.name = 'village'; group.add(mesh); }
   // field dykes: a separate mesh (it spans the whole course, so it is never culled) that casts no shadow

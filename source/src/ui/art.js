@@ -2,6 +2,7 @@
 // big static layers + a few small animated bits; large moving layers are whole <svg> elements moved with CSS
 // transforms (composited, no repaint). Every scene can be replaced by a PNG (see art-slots.js).
 import { artUrl } from './art-slots.js';
+import { activeTheme, titleArtUrl } from './themes.js';
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const svg = (vb, body, cls = '', par = 'xMidYMid slice') => `<svg class="${cls}" viewBox="${vb}" preserveAspectRatio="${par}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">${body}</svg>`;
@@ -68,7 +69,7 @@ export function emblem(cls = 'emblem') {
 }
 
 // ---------- title: links at golden hour (layers) ----------
-export function titleScene() {
+export function titleScene(themeId) {
   const r = rng(7); const g = U('t');
   const back = svg('0 0 1600 1000', `<defs>${lg(`${g}s`, [[0, '#1f3058'], [0.32, '#54477a'], [0.5, '#a8677a'], [0.62, '#e08f66'], [0.7, '#f7b56a'], [0.75, '#ffd893']])}
 ${lg(`${g}w`, [[0, '#f0b07a'], [0.25, '#b27a80'], [1, '#2f4c6c']])}<radialGradient id="${g}g" cx="760" cy="560" r="330" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff0c0" stop-opacity=".9"/><stop offset="1" stop-color="#ffc070" stop-opacity="0"/></radialGradient></defs>
@@ -95,8 +96,8 @@ ${gorse(r, 600, 752, 1.1, 7)}${gorse(r, 1010, 748, 1.2, 7)}${gorse(r, 460, 770, 
   let dpath = 'M0 1000 L0 905'; for (let x = 0; x <= 1600; x += 40) dpath += ` L${x} ${dune(x).toFixed(1)}`; dpath += ' L1600 1000Z';
   const fore = svg('0 0 1600 1000', `<path d="${dpath}" fill="#a3965a"/><path d="M0 1000 L0 960 C300 940 600 975 900 955 C1200 940 1400 965 1600 950 L1600 1000Z" fill="#7c7b42"/>
 ${marram(r, 0, 1600, dune, 70, undefined, 56, 3.4)}`, 'layer fore');
-  const png = artUrl('title');
-  return `<div class="art art-title">${back}${sky}${sea}${land}${fore}${png ? `<img class="art-png" src="${png}" alt="">` : ''}</div>`;
+  const png = titleArtUrl(themeId || activeTheme().id);
+  return `<div class="art art-title">${back}${sky}${sea}${land}${fore}${png ? `<img class="art-png title-art-img" src="${png}" alt="">` : ''}</div>`;
 }
 
 // ---------- loading: a ball on a tee at dawn ----------

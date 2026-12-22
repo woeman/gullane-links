@@ -107,12 +107,14 @@ export class Session {
     this.swing = createSwingInput({
       stage: this.stage, canvas: this.swingCanvas,
       getOpts: () => ({ enabled: this.state === 'aim' && !this.paused, style: app.settings.swingStyle, difficulty: this.mode, putting: !!this.shot?.putting,
-        targetPower: this.shot?.putting && this.mode === 'relaxed' ? this.shot.targetPower : null, leftHanded: app.settings.leftHanded }),
+        targetPower: this.shot?.putting && this.mode === 'relaxed' ? this.shot.targetPower : null, leftHanded: app.settings.leftHanded,
+        getClearance: () => this.getSwingClearance() }),
       onAim: (dx) => this.aimBy(dx * (this.shot?.putting ? -0.0016 : -0.003)),
       onSwing: (s) => this.swingBall(s),
       onCancel: (msg) => { if (msg) this.hud.message('Swing cancelled', msg, 2200, 'small'); this.livePower = null; this.golfer?.cancel(); this.refreshPreview(true); },
       onPower: (p) => { this.livePower = p; this.golfer?.setBack(p); if (this.shot?.putting) this.refreshPreview(); },
       onTick: (p, crossed) => { try { deps.audio.play(crossed ? 'ui_click' : 'ui_tick', crossed ? { volume: 1 } : undefined); } catch { /* */ } },
+      onActiveChange: (active) => { this.hud?.setSwinging(active); if (active) { this.holeCardEl?.remove(); this.holeCardEl = null; } },
     });
     this.stage.addEventListener('pointerdown', () => this.onStageTap());
     this.keyHandler = (e) => {
@@ -125,6 +127,7 @@ export class Session {
 
   onStageTap() {
     if (this.paused) return;
+    if (this.holeCardEl && this.state === 'aim') { this.holeCardEl.remove(); this.holeCardEl = null; }
     if (this.state === 'flyover') this.rig.skipFlyover();
     else if (this.state === 'result' || this.state === 'holeDone') this.advanceNow?.();
   }
@@ -162,7 +165,7 @@ export class Session {
       // end the flyover exactly where the first shot's golfer view will be
       const tb = this.ballOf(r.teeOrder[0]); tb.y = this.world.heightAt(tb.x, tb.z);
       const far = hole.par >= 4 && hole.landingZone && flatDist(tb, hole.pin) > 230 * YD;
-      await this.rig.flyover(pts, hole.teeYaw, { ball: tb, yaw: yawTo(tb, far ? hole.landingZone : hole.pin) });
+      await this.rig.flyover(pts, hole.teeYaw, { ball: tb, yaw: yawTo(tb, far ? hole.landingZone : hole.pin), leftHanded: !!this.app.settings.leftHanded });
       clearTimeout(this.introTimer); closeCard();
       this.hud.skip(false);
     } else if (!r.flown.includes(r.cursor)) {
@@ -207,7 +210,7 @@ export class Session {
     const changed = pi !== r.current || newHole; r.current = pi;
     if (r.players.length > 1 && changed) {
       this.state = 'pass'; this.hud.setMode('pass');
-      const ball = this.ballOf(pi); this.rig.behind({ ball, yaw: yawTo(ball, this.hole.pin) });
+      const ball = this.ballOf(pi); this.rig.behind({ ball, yaw: yawTo(ball, this.hole.pin), leftHanded: !!this.app.settings.leftHanded });
       const c = cardOf(r, pi); const dm = this.distToPin(pi); const dtxt = dm < 25 ? `${Math.max(1, Math.round(dm * 3.281))} ft` : `${Math.round(yds(dm))} yds`;
       this.hud.hideMessage(); this.hud.hideResult();
       this.passing = passScreen(this.app.gameRoot, { name: r.players[pi].name, color: r.players[pi].color, sub: `Hole ${this.hole.number} · ${c.strokes === 0 ? 'on the tee' : `shot ${c.strokes + 1}`} · ${dtxt} to the pin` });
@@ -232,7 +235,7 @@ export class Session {
     this.shot = { pi, ball, lie, yaw, strokes, clubIdx: 0, suggestedIdx: 0, putting: false, target };
     this.computeSuggestion(true);
     this.vis.clearTracer();
-    this.state = 'aim'; this.hud.setMode('aim'); this.hud.hint(this.app.settings.swingStyle === 'meter' ? 'Tap to swing · drag sideways to aim' : 'Pull down, then flick up · drag sideways to aim');
+    this.state = 'aim'; this.hud.setMode('aim'); this.hud.hint(this.app.settings.swingStyle === 'meter' ? 'Drag sideways to aim' : 'Pull down, flick up · drag sideways to aim');
     this.camMode = 'behind'; this.applyCamera(true);
     this.updateHudForShot(); this.refreshPreview(true);
     // caddie
@@ -335,9 +338,83 @@ export class Session {
     const s = this.shot; if (!s) return;
     if (this.state === 'aim') this.placeGolfer();
     if (this.camMode === 'overhead') this.rig.overhead({ ball: s.ball, target: s.putting ? this.hole.pin : (this.preview?.landing || s.target), yaw: s.yaw }, snap);
-    else this.rig.behind({ ball: s.ball, yaw: s.yaw, putting: s.putting, aimPoint: s.putting ? null : this.preview?.landing }, snap);
+    else this.rig.behind({ ball: s.ball, yaw: s.yaw, putting: s.putting, aimPoint: s.putting ? null : this.preview?.landing, leftHanded: !!this.app.settings.leftHanded }, snap);
   }
   toggleCamera() { if (this.state !== 'aim') return; this.camMode = this.camMode === 'behind' ? 'overhead' : 'behind'; this.applyCamera(); this.emit('camera', this.camMode); }
+
+  // Live 2D screen-space clearance geometry for the swing gauge and automated overlap tests.
+  getSwingClearance() {
+    const stage = this.stage; const cam = this.app.engine?.camera; const s = this.shot;
+    if (!stage || !cam) return null;
+    const sr = stage.getBoundingClientRect();
+    const W = sr.width || stage.clientWidth || innerWidth;
+    const H = sr.height || stage.clientHeight || innerHeight;
+    cam.updateMatrixWorld();
+    const v = this._projV || (this._projV = new THREE.Vector3());
+    const proj = (x, y, z) => {
+      v.set(x, y, z).project(cam);
+      if (v.z > 1 || v.z < -1) return null;
+      return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+    };
+    const relRect = (el, pad = 0) => {
+      if (!el || el.classList.contains('hidden')) return null;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) < 0.05) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return null;
+      return { x0: r.left - sr.left - pad, y0: r.top - sr.top - pad, x1: r.right - sr.left + pad, y1: r.bottom - sr.top + pad };
+    };
+    const hudRoot = this.hud?.el;
+    const topLeft = hudRoot ? relRect(hudRoot.querySelector('.hud-tl'), 4) : null;
+    const topRight = hudRoot ? relRect(hudRoot.querySelector('.hud-tr'), 4) : null;
+    const extraBox = hudRoot ? relRect(hudRoot.querySelector('.hud-extra'), 4) : null;
+    const sideBox = hudRoot ? relRect(hudRoot.querySelector('.hud-side'), 4) : null;
+    const caddieBox = hudRoot ? relRect(hudRoot.querySelector('.hud-caddie'), 4) : null;
+
+    let golferBox = null; let ballBox = null; let ballPt = null; const targetPts = [];
+    if (s?.ball) {
+      const b = s.ball;
+      const dx = Math.sin(s.yaw), dz = -Math.cos(s.yaw);
+      const rx = Math.cos(s.yaw), rz = Math.sin(s.yaw);
+      ballPt = proj(b.x, b.y + 0.03, b.z);
+      // Ball + club-head area box
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+      for (const sx of [-0.22, 0.22]) for (const sz of [-0.22, 0.22]) for (const sy of [0, 0.26]) {
+        const pt = proj(b.x + rx * sx + dx * sz, b.y + sy, b.z + rz * sx + dz * sz);
+        if (pt) { bx0 = Math.min(bx0, pt.x); by0 = Math.min(by0, pt.y); bx1 = Math.max(bx1, pt.x); by1 = Math.max(by1, pt.y); }
+      }
+      if (bx0 < bx1) ballBox = { x0: bx0 - 10, y0: by0 - 10, x1: bx1 + 10, y1: by1 + 10 };
+      else if (ballPt) ballBox = { x0: ballPt.x - 16, y0: ballPt.y - 16, x1: ballPt.x + 16, y1: ballPt.y + 16 };
+
+      // Golfer bounding box including full backswing head/arms/club clearance
+      if (this.golfer?.root?.visible) {
+        const gp = this.golfer.root.position;
+        const lh = !!this.app.settings.leftHanded;
+        const latMin = lh ? -0.45 : -0.68;
+        const latMax = lh ? 0.68 : 0.45;
+        let gx0 = 1e9, gy0 = 1e9, gx1 = -1e9, gy1 = -1e9;
+        for (const sl of [latMin, latMax]) for (const sf of [-0.46, 0.46]) for (const sy of [0, 1.0, 2.02]) {
+          const pt = proj(gp.x + rx * sl + dx * sf, gp.y + sy, gp.z + rz * sl + dz * sf);
+          if (pt) { gx0 = Math.min(gx0, pt.x); gy0 = Math.min(gy0, pt.y); gx1 = Math.max(gx1, pt.x); gy1 = Math.max(gy1, pt.y); }
+        }
+        if (gx0 < gx1) golferBox = { x0: gx0 - 8, y0: gy0 - 8, x1: gx1 + 8, y1: gy1 + 8 };
+      }
+
+      // Target aim line points (projected ground curve along aim direction to landing/pin)
+      const aimEnd = s.putting ? this.hole?.pin : (this.preview?.landing || s.target);
+      const totalD = aimEnd ? Math.max(4, flatDist(b, aimEnd)) : 80;
+      const steps = 10;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const dist = s.putting ? totalD * u : totalD * (u * u);
+        const px = b.x + dx * dist, pz = b.z + dz * dist;
+        const py = (this.world ? this.world.heightAt(px, pz) : b.y) + (s.putting ? 0.04 : 0.25);
+        const pt = proj(px, py, pz);
+        if (pt && pt.x >= -40 && pt.x <= W + 40 && pt.y >= -40 && pt.y <= H + 40) targetPts.push(pt);
+      }
+    }
+    return { W, H, topLeft, topRight, extraBox, sideBox, caddieBox, golferBox, ballBox, ballPt, targetPts };
+  }
 
   refreshPreview(force = false) {
     const now = performance.now(); if (!force && now - (this.lastPreview || 0) < 90) { this.previewPending = true; return; }
