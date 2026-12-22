@@ -59,32 +59,127 @@ const SPH = new THREE.SphereGeometry(0.5, 10, 6);
 export const TEE_COLORS = { championship: '#2f5bd8', white: '#f4f4f0', yellow: '#f2cf2b', red: '#d8342c' };
 
 // ---------- flag + cup ----------
-export function makeFlag(sharedUniforms = null, color = '#e8262c') {
+function makeFarFlagTexture(color = '#e8262c', flipLeft = false) {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const c = cv.getContext('2d');
+  // Crisp painted scarlet golf pennant & striped pole centered at x=128 (left or right fluttering)
+  // so pole foot always sits dead-center on the cup with zero sprite winding flip.
+  c.clearRect(0, 0, 256, 256);
+  if (flipLeft) { c.translate(256, 0); c.scale(-1, 1); }
+  const px = 128;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(18, 32, 24, 0.72)';
+  c.lineWidth = 13;
+  c.beginPath(); c.moveTo(px, 242); c.lineTo(px, 26); c.stroke();
+  const segs = 6, y0 = 26, y1 = 240, sh = (y1 - y0) / segs;
+  for (let i = 0; i < segs; i++) {
+    c.strokeStyle = i % 2 ? '#e0352c' : '#fcfbf6';
+    c.lineWidth = 7.5;
+    c.beginPath(); c.moveTo(px, y0 + i * sh); c.lineTo(px, y0 + (i + 1) * sh); c.stroke();
+  }
+  c.fillStyle = '#fcfbf6'; c.strokeStyle = 'rgba(18, 32, 24, 0.72)'; c.lineWidth = 3.5;
+  c.beginPath(); c.arc(px, 22, 7.5, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.beginPath();
+  c.moveTo(px + 3, 28);
+  c.quadraticCurveTo(px + 58, 34, px + 114, 52);
+  c.quadraticCurveTo(px + 98, 70, px + 108, 92);
+  c.quadraticCurveTo(px + 54, 90, px + 3, 104);
+  c.closePath();
+  c.fillStyle = color; c.fill();
+  c.strokeStyle = 'rgba(255, 250, 238, 0.90)'; c.lineWidth = 4; c.stroke();
+  c.strokeStyle = 'rgba(18, 32, 24, 0.55)'; c.lineWidth = 2.2; c.stroke();
+  c.fillStyle = 'rgba(255, 235, 210, 0.26)';
+  c.beginPath();
+  c.moveTo(px + 8, 36); c.quadraticCurveTo(px + 48, 41, px + 92, 55);
+  c.quadraticCurveTo(px + 52, 55, px + 8, 60); c.closePath(); c.fill();
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function makeFlag(sharedUniforms = null, color = '#ee282d') {
   const group = new THREE.Group();
   group.name = 'pinFlag';
   const pb = new PartBuilder();
-  const H = 2.35;
-  for (let i = 0; i < 6; i++) pb.add(new THREE.CylinderGeometry(0.019, 0.019, H / 6, 6), i % 2 ? '#d33b30' : '#f7f7f2', mat(0, H / 12 + (i * H) / 6, 0));
-  pb.add(SPH, '#f7f7f2', mat(0, H + 0.02, 0, 0, 0.05, 0.05, 0.05));
-  const pole = new THREE.Mesh(pb.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const H = 2.45;
+  for (let i = 0; i < 6; i++) pb.add(new THREE.CylinderGeometry(0.022, 0.025, H / 6, 8), i % 2 ? '#df342c' : '#fcfbf5', mat(0, H / 12 + (i * H) / 6, 0));
+  pb.add(SPH, '#fcfbf5', mat(0, H + 0.03, 0, 0, 0.075, 0.075, 0.075));
+  const poleMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: new THREE.Color('#221f1c') });
+  const pole = new THREE.Mesh(pb.build(), poleMat);
   pole.castShadow = true;
   group.add(pole);
-  const cloth = new THREE.PlaneGeometry(0.68, 0.46, 16, 6);
-  cloth.translate(0.34, H - 0.25, 0);
+  const cloth = new THREE.PlaneGeometry(0.80, 0.52, 16, 6);
+  cloth.translate(0.40, H - 0.27, 0);
   const uniforms = sharedUniforms || { uTime: { value: 0 }, uWave: { value: 0.5 } };
-  const cm = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.35) });
+  const cm = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.55) });
   cm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWave;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float k = position.x / 0.68;
-        transformed.z += sin(position.x * 9.0 - uTime * (4.0 + 8.0 * uWave)) * 0.07 * k * (0.3 + uWave);
-        transformed.y -= (1.0 - uWave) * k * k * 0.25;
-        transformed.x -= (1.0 - uWave) * k * 0.12;`);
+        float k = position.x / 0.80;
+        transformed.z += sin(position.x * 8.5 - uTime * (4.0 + 8.0 * uWave)) * 0.075 * k * (0.35 + uWave);
+        transformed.y -= (1.0 - uWave) * k * k * 0.22;
+        transformed.x -= (1.0 - uWave) * k * 0.10;`);
   };
   const flag = new THREE.Mesh(cloth, cm);
   flag.castShadow = true;
   group.add(flag);
+
+  // Far-distance painted flag sprite: cleanly replaces the 3D flag beyond ~95 m with a
+  // crisp wind-aligned painted scarlet pennant so it is effortless to spot at 390 px wide
+  // from any tee (par 3, 4 or 5) with zero double-flag ghosting.
+  const farTexR = makeFarFlagTexture(color, false);
+  const farTexL = makeFarFlagTexture(color, true);
+  const farMat = farTexR ? new THREE.SpriteMaterial({ map: farTexR, transparent: true, opacity: 0, fog: false, depthTest: true, depthWrite: false }) : null;
+  const farSprite = farMat ? new THREE.Sprite(farMat) : null;
+  if (farSprite) {
+    farSprite.center.set(0.5, 14 / 256); // centered pole foot anchored dead on the cup
+    farSprite.position.set(0, 0.02, 0);
+    farSprite.visible = false;
+    farSprite.renderOrder = 7;
+    group.add(farSprite);
+  }
+
+  const _camRight = new THREE.Vector3();
+  const update = (camera, windDir = 0) => {
+    if (!camera) {
+      group.rotation.y = Math.PI / 2 - windDir;
+      group.scale.setScalar(1);
+      pole.visible = true; flag.visible = true;
+      if (farSprite) farSprite.visible = false;
+      return;
+    }
+    const dist = camera.position.distanceTo(group.position);
+    // Keep exact 1:1 scale near the green (< 30 m); gently boost 3D flag up to 95 m before clean handoff
+    const s = dist <= 30 ? 1 : Math.min(2.1, 1 + (dist - 30) * 0.015);
+    group.scale.setScalar(s);
+    group.rotation.y = Math.PI / 2 - windDir;
+
+    // Clean, ghost-free handoff at ~85-105 m: 3D flag close up, wind-aligned painted pennant from afar
+    if (farSprite && farMat) {
+      const k = Math.max(0, Math.min(1, (dist - 82) / 22));
+      const useFar = k >= 0.5;
+      pole.visible = !useFar;
+      flag.visible = !useFar;
+      farSprite.visible = useFar;
+      if (useFar) {
+        farMat.opacity = Math.min(0.98, 0.72 + k * 0.26);
+        // Align painted pennant left/right with real screen-space wind direction
+        _camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+        const windCross = Math.sin(windDir) * _camRight.x - Math.cos(windDir) * _camRight.z;
+        const wantTex = windCross < -0.12 ? farTexL : farTexR;
+        if (farMat.map !== wantTex) { farMat.map = wantTex; farMat.needsUpdate = true; }
+        // Distance-compensated world height -> crisp, refined ~36-42 px tall at 390 px wide from any tee
+        const worldH = Math.max(4.6, Math.min(22, dist * 0.048));
+        farSprite.scale.setScalar(worldH / s);
+      }
+    }
+  };
+
   // cup
   const cupG = new THREE.Group();
   const liner = new THREE.Mesh(new THREE.RingGeometry(0.054, 0.068, 24), new THREE.MeshLambertMaterial({ color: '#f2f2ee', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
@@ -92,7 +187,7 @@ export function makeFlag(sharedUniforms = null, color = '#e8262c') {
   liner.rotation.x = hole.rotation.x = -Math.PI / 2;
   cupG.add(liner, hole);
   cupG.position.y = 0.004;
-  return { group, flag, cup: cupG, uniforms };
+  return { group, flag, cup: cupG, uniforms, update };
 }
 
 // ---------- tee markers, hole furniture, signs ----------

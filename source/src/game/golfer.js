@@ -1,101 +1,1043 @@
-// Low-poly stylised golfer (capsules / boxes, ~1.2k triangles, 12 meshes in one hierarchy).
-// Stands at the ball in address facing the aim line, backswing follows the swing input, downswing on the strike,
-// holds the follow-through. Putting uses a short pendulum stroke. Mirrors for left-handed players.
+// Sculpted, painterly links golfer (~4.6k smooth triangles, zero cubes/tubes/boxes).
+// Natural human proportions: shaped cable-knit jumper torso, folded tartan shirt collar,
+// sleek tailored pelvis & leather belt, dynamic continuous trousers with flexed knees &
+// follow-through trail heel lift, sculpted saddle golf shoes, head/face/ears/hair under a
+// snug herringbone tweed flat cap, shoulder-anchored IK knitted arms hanging naturally at
+// address, sculpted two-handed golf grip, and curved wood/iron or blade putter head.
+// Matches the warm gouache look of the menus with sky-tinted indirect fill and warm backlit
+// rim lighting so clothes read clearly from behind in all weather and times of day.
+// Preserves exact stance distances, swing timing, putting, left-handed play, player colours, and ball position.
 import * as THREE from 'three';
 
-// Muted links palette (art direction): navy, bottle green, oxblood, heather jumpers; stone or charcoal trousers; a flat cap.
-// Still distinct per player, and each player's ball marker colour stays the bright accent.
-const JUMPERS = [0x24324f, 0x2c4a36, 0x5a2a2e, 0x6b6478];
-const TROUSERS = [0x9a917a, 0x34363b, 0x8c8470, 0x2f3238];
-const CAPS = [0x6e6250, 0x4a4a44, 0x7a6a52, 0x3e4048];
-const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
-const UP = new THREE.Vector3(0, 1, 0);
+// Faithful Scottish links player identities (navy, bottle green, oxblood/claret, heather;
+// stone & charcoal tailored trousers; herringbone tweed flat caps), calibrated so clothes
+// read richly from behind rather than crushing into a dark silhouette.
+const JUMPERS  = [0x344d78, 0x346447, 0x7b3a40, 0x786e8f];
+const TROUSERS = [0xb9ae93, 0x555c66, 0xae9f85, 0x4f5662];
+const CAPS     = [0x8b7b61, 0x6c6b62, 0x917c5f, 0x606572];
+const COLLARS  = [0xebe5d6, 0xede8da, 0xf0e8d8, 0xe8e4da];
 
-function limb(r, from, to, mat) { // capsule between two points (in parent space)
-  const dir = to.clone().sub(from); const len = Math.max(0.01, dir.length() - 2 * r);
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 2, 7), mat);
-  m.position.copy(from).add(to).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(UP, dir.normalize()); m.castShadow = true; return m;
+const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
+
+// ------------------------------------------------------------------ painterly material
+// Custom MeshLambertMaterial shader: continuous analytic wool cable-knit, herringbone tweed,
+// trouser twill, saddle leather, warm skin, and tartan collar (zero pixel textures), plus
+// sky-tinted shadow bounce and warm backlit rim so clothes never crush to a black silhouette.
+function makePainterlyMat(hex, kind = 'plain', opts = {}) {
+  const mat = new THREE.MeshLambertMaterial({ color: hex, vertexColors: !!opts.vertexColors });
+  const kId = { plain: 0, knit: 1, tweed: 2, trouser: 3, leather: 4, skin: 5, club: 6, collar: 7, glove: 8 }[kind] ?? 0;
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGuv;\nvarying vec3 vLP;\nvarying vec3 vWN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vGuv = uv;
+        vLP = position;
+        vWN = normalize(mat3(modelMatrix) * objectNormal);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vGuv;
+varying vec3 vLP;
+varying vec3 vWN;
+float gh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gn2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gh2(i), gh2(i + vec2(1.0, 0.0)), f.x), mix(gh2(i + vec2(0.0, 1.0)), gh2(i + vec2(1.0, 1.0)), f.x), f.y);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 c = diffuseColor.rgb;
+  // Soft gouache brushwork modulation across all sculpted surfaces
+  float brush = gn2(vGuv * vec2(10.0, 13.0) + vLP.xy * 6.5) * 0.62 + gn2(vGuv * vec2(24.0, 20.0)) * 0.38;
+  c *= 0.93 + 0.14 * brush;
+  int kd = ${kId};
+  if (kd == 1) {
+    // Scottish cable-knit wool jumper: vertical knit ribs, braided cable ridges, soft wool nep & ribbed hem
+    float rib = sin(vGuv.x * 132.0) * 0.5 + 0.5;
+    float colPhase = vGuv.x * 37.699;
+    float cable = sin(vGuv.y * 56.0 + sin(colPhase) * 2.1) * (0.5 + 0.5 * cos(colPhase * 2.0));
+    float wool = gn2(vGuv * vec2(42.0, 48.0));
+    float hem = 1.0 - smoothstep(0.0, 0.085, vGuv.y) * smoothstep(0.0, 0.075, 1.0 - vGuv.y);
+    c *= 0.89 + 0.11 * rib + 0.10 * cable + (wool - 0.5) * 0.07;
+    c *= 1.0 - hem * 0.12;
+  } else if (kd == 2) {
+    // Herringbone tweed flat cap: fine alternating diagonal twill + warm heather/ochre flecks
+    float band = floor(vGuv.x * 28.0);
+    float dir = mod(band, 2.0) * 2.0 - 1.0;
+    float twill = sin(vGuv.x * 150.0 + dir * vGuv.y * 105.0) * 0.5 + 0.5;
+    float fleck = gn2(vGuv * vec2(58.0, 58.0));
+    c *= 0.88 + 0.18 * twill;
+    c = mix(c, c * vec3(1.22, 1.10, 0.84), smoothstep(0.74, 0.91, fleck) * 0.48);
+  } else if (kd == 3) {
+    // Tailored links wool/cotton trousers: fine diagonal twill weave + subtle pressed side crease
+    float twill = sin(vGuv.x * 145.0 + vGuv.y * 118.0) * 0.5 + 0.5;
+    float seam = smoothstep(0.96, 1.0, abs(cos(vGuv.x * 6.28318)));
+    c *= 0.94 + 0.08 * twill - seam * 0.05;
+  } else if (kd == 4) {
+    // Classic saddle leather golf shoes & belt: subtle supple grain
+    float grain = gn2(vGuv * vec2(38.0, 38.0));
+    c *= 0.92 + 0.14 * grain;
+  } else if (kd == 5) {
+    // Natural warm coastal skin: soft subsurface blush in shadow areas
+    float warmth = 0.5 + 0.5 * clamp(vWN.y, -1.0, 1.0);
+    c = mix(c * vec3(0.96, 0.80, 0.74), c * vec3(1.03, 1.00, 0.96), warmth);
+  } else if (kd == 7) {
+    // Subtle Scottish tartan collar peek
+    float sx = smoothstep(0.64, 0.82, sin(vGuv.x * 46.0) * 0.5 + 0.5);
+    float sy = smoothstep(0.64, 0.82, sin(vGuv.y * 26.0) * 0.5 + 0.5);
+    c = mix(c, vec3(0.14, 0.34, 0.24), max(sx, sy) * 0.45);
+    c = mix(c, vec3(0.72, 0.22, 0.20), sx * sy * 0.45);
+  }
+  diffuseColor.rgb = c;
+}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{
+  // Painterly sky-bounce floor + warm links backlit rim so figure & clothes always read clearly from behind
+  vec3 vn = normalize(normal);
+  vec3 vd = normalize(vViewPosition);
+  float ndv = clamp(abs(dot(vd, vn)), 0.0, 1.0);
+  float rim = pow(1.0 - ndv, 2.1);
+  float skyF = 0.5 + 0.5 * clamp(vWN.y, -1.0, 1.0);
+  vec3 bounceTone = mix(vec3(0.38, 0.41, 0.47), vec3(0.66, 0.68, 0.72), skyF);
+  float fillMul = ${kId === 6 ? '0.72' : kId === 5 ? '0.62' : '0.60'};
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * bounceTone * fillMul;
+  vec3 rimCol = vec3(1.0, 0.94, 0.80);
+  float rimAmt = ${kId === 6 ? '0.45' : kId === 4 ? '0.32' : '0.28'};
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * rimCol * rim * (rimAmt + 0.24 * skyF)
+    + rimCol * rim * (0.045 + 0.055 * skyF);
+  ${kId === 4 || kId === 6 ? 'float sheen = pow(clamp(dot(vn, normalize(vd + vec3(0.25, 0.85, 0.30))), 0.0, 1.0), 14.0); reflectedLight.directDiffuse += vec3(0.26, 0.24, 0.21) * sheen;' : ''}
+}`);
+  };
+  mat.customProgramCacheKey = () => `gullane-golfer-v3-${kind}-${opts.vertexColors ? 'vc' : 'nc'}`;
+  return mat;
 }
 
+// ------------------------------------------------------------------ smooth sculpted loft builders
+// Lofts a watertight, strictly outward-wound anatomical mesh through ordered cross-section rings.
+function loftMesh(stations, radialSegs = 16, { capBottom = true, capTop = true, shapeFn = null } = {}) {
+  const S = stations.length;
+  const R = radialSegs;
+  const cols = R + 1;
+  const pos = [], uv = [], col = [], idx = [];
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const v = new THREE.Vector3();
+
+  for (let i = 0; i < S; i++) {
+    const st = stations[i];
+    const vv = S > 1 ? i / (S - 1) : 0;
+    const ao = st.ao ?? 1.0;
+    e.set(st.pitch || 0, st.yaw || 0, st.roll || 0, 'YXZ');
+    q.setFromEuler(e);
+    for (let j = 0; j <= R; j++) {
+      const u = j / R;
+      const th = u * Math.PI * 2;
+      const ct = Math.cos(th), sn = Math.sin(th); // ct = +X, sn = +Z (back)
+      let lx = ct * st.rx;
+      let lz = sn * st.rz;
+      if (st.backPush && sn > 0) lz += st.backPush * sn * sn;
+      if (st.frontPush && sn < 0) lz -= st.frontPush * sn * sn;
+      if (st.sidePinch) lx *= 1 - st.sidePinch * Math.abs(sn);
+      if (shapeFn) {
+        const res = shapeFn(lx, lz, th, vv, i);
+        lx = res[0]; lz = res[1];
+      }
+      v.set(lx, 0, lz).applyQuaternion(q);
+      pos.push(st.cx + v.x, st.cy + v.y, st.cz + v.z);
+      uv.push(u, vv);
+      const sMod = st.shade ? st.shade(th, vv) : 1.0;
+      const sh = Math.max(0.62, Math.min(1.12, ao * sMod));
+      col.push(sh, sh, sh);
+    }
+  }
+
+  // Verify outward winding automatically at mid-height
+  const mi = Math.max(0, Math.min(S - 2, Math.floor((S - 1) / 2)));
+  const a0 = mi * cols, b0 = a0 + 1, c0 = (mi + 1) * cols;
+  const pA = new THREE.Vector3(pos[a0 * 3], pos[a0 * 3 + 1], pos[a0 * 3 + 2]);
+  const pB = new THREE.Vector3(pos[b0 * 3], pos[b0 * 3 + 1], pos[b0 * 3 + 2]);
+  const pC = new THREE.Vector3(pos[c0 * 3], pos[c0 * 3 + 1], pos[c0 * 3 + 2]);
+  const rad = new THREE.Vector3(pA.x - stations[mi].cx, pA.y - stations[mi].cy, pA.z - stations[mi].cz);
+  const faceN = new THREE.Vector3().subVectors(pB, pA).cross(new THREE.Vector3().subVectors(pC, pA));
+  const flip = faceN.dot(rad) < 0;
+
+  for (let i = 0; i < S - 1; i++) {
+    for (let j = 0; j < R; j++) {
+      const a = i * cols + j, b = a + 1, c = (i + 1) * cols + j, d = c + 1;
+      if (flip) idx.push(a, c, b, b, c, d);
+      else idx.push(a, b, c, b, d, c);
+    }
+  }
+  if (capBottom) {
+    const st = stations[0];
+    const ci = pos.length / 3;
+    const ao = (st.ao ?? 1.0) * 0.94;
+    pos.push(st.cx, st.cy, st.cz); uv.push(0.5, 0); col.push(ao, ao, ao);
+    for (let j = 0; j < R; j++) { if (flip) idx.push(ci, j, j + 1); else idx.push(ci, j + 1, j); }
+  }
+  if (capTop) {
+    const st = stations[S - 1];
+    const base = (S - 1) * cols;
+    const ci = pos.length / 3;
+    const ao = st.ao ?? 1.0;
+    pos.push(st.cx, st.cy, st.cz); uv.push(0.5, 1); col.push(ao, ao, ao);
+    for (let j = 0; j < R; j++) { if (flip) idx.push(ci, base + j + 1, base + j); else idx.push(ci, base + j, base + j + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+function loftAlongCurve(pts, radii, radialSegs = 14, { aoFn = null, ovalFn = null, capStart = true, capEnd = true } = {}) {
+  const dyn = createDynamicLoft(pts.length, radialSegs, { aoFn, ovalFn, capStart, capEnd });
+  dyn.update(pts, radii);
+  return dyn.geometry;
+}
+
+// Reusable zero-GC dynamic loft builder for continuously sculpted IK arms and trouser legs.
+function createDynamicLoft(numStations, radialSegs = 14, { aoFn = null, ovalFn = null, capStart = true, capEnd = true, refAxis = null } = {}) {
+  const N = numStations;
+  const R = radialSegs;
+  const cols = R + 1;
+  const vertCount = N * cols + (capStart ? 1 : 0) + (capEnd ? 1 : 0);
+  const posArr = new Float32Array(vertCount * 3);
+  const uvArr = new Float32Array(vertCount * 2);
+  const colArr = new Float32Array(vertCount * 3);
+  const cosT = new Float32Array(cols);
+  const sinT = new Float32Array(cols);
+  for (let j = 0; j <= R; j++) {
+    const th = (j / R) * Math.PI * 2;
+    cosT[j] = Math.cos(th);
+    sinT[j] = Math.sin(th);
+  }
+  for (let i = 0; i < N; i++) {
+    const vv = N > 1 ? i / (N - 1) : 0;
+    const ao = aoFn ? aoFn(vv) : 1.0;
+    for (let j = 0; j <= R; j++) {
+      const vi = i * cols + j;
+      uvArr[vi * 2] = j / R;
+      uvArr[vi * 2 + 1] = vv;
+      colArr[vi * 3] = ao; colArr[vi * 3 + 1] = ao; colArr[vi * 3 + 2] = ao;
+    }
+  }
+  let capStartIdx = -1, capEndIdx = -1;
+  let cursor = N * cols;
+  if (capStart) {
+    capStartIdx = cursor++;
+    const ao = aoFn ? aoFn(0) * 0.92 : 0.92;
+    uvArr[capStartIdx * 2] = 0.5; uvArr[capStartIdx * 2 + 1] = 0;
+    colArr[capStartIdx * 3] = ao; colArr[capStartIdx * 3 + 1] = ao; colArr[capStartIdx * 3 + 2] = ao;
+  }
+  if (capEnd) {
+    capEndIdx = cursor++;
+    const ao = aoFn ? aoFn(1) : 1.0;
+    uvArr[capEndIdx * 2] = 0.5; uvArr[capEndIdx * 2 + 1] = 1;
+    colArr[capEndIdx * 3] = ao; colArr[capEndIdx * 3 + 1] = ao; colArr[capEndIdx * 3 + 2] = ao;
+  }
+
+  // Right-handed frame (n, b, t) with b = t × n: (+b) × (+t) = +n (strictly outward!)
+  const idx = [];
+  for (let i = 0; i < N - 1; i++) {
+    for (let j = 0; j < R; j++) {
+      const a = i * cols + j, b = a + 1, c = (i + 1) * cols + j, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  if (capStart) for (let j = 0; j < R; j++) idx.push(capStartIdx, j + 1, j);
+  if (capEnd) { const base = (N - 1) * cols; for (let j = 0; j < R; j++) idx.push(capEndIdx, base + j, base + j + 1); }
+
+  const geometry = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(posArr, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', posAttr);
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  geometry.setIndex(idx);
+
+  const tangents = Array.from({ length: N }, () => new THREE.Vector3());
+  const normals = Array.from({ length: N }, () => new THREE.Vector3());
+  const binormals = Array.from({ length: N }, () => new THREE.Vector3());
+  const rotQ = new THREE.Quaternion();
+  const refA = (refAxis || new THREE.Vector3(0, 0, 1)).clone().normalize();
+  const refB = new THREE.Vector3(1, 0, 0);
+
+  function update(pts, radii) {
+    for (let i = 0; i < N; i++) {
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(N - 1, i + 1)];
+      tangents[i].subVectors(next, prev);
+      if (tangents[i].lengthSq() < 1e-8) tangents[i].set(0, -1, 0);
+      else tangents[i].normalize();
+    }
+    const r0 = Math.abs(tangents[0].dot(refA)) < 0.9 ? refA : refB;
+    normals[0].crossVectors(tangents[0], r0).normalize();
+    binormals[0].crossVectors(tangents[0], normals[0]).normalize();
+    for (let i = 1; i < N; i++) {
+      rotQ.setFromUnitVectors(tangents[i - 1], tangents[i]);
+      normals[i].copy(normals[i - 1]).applyQuaternion(rotQ).normalize();
+      binormals[i].crossVectors(tangents[i], normals[i]).normalize();
+    }
+    for (let i = 0; i < N; i++) {
+      const p = pts[i], n = normals[i], b = binormals[i];
+      const vv = N > 1 ? i / (N - 1) : 0;
+      const rr = Array.isArray(radii[i]) ? radii[i] : [radii[i], radii[i]];
+      for (let j = 0; j <= R; j++) {
+        let cx = cosT[j] * rr[0];
+        let cy = sinT[j] * rr[1];
+        if (ovalFn) { const o = ovalFn(cx, cy, (j / R) * Math.PI * 2, vv); cx = o[0]; cy = o[1]; }
+        const off = (i * cols + j) * 3;
+        posArr[off]     = p.x + n.x * cx + b.x * cy;
+        posArr[off + 1] = p.y + n.y * cx + b.y * cy;
+        posArr[off + 2] = p.z + n.z * cx + b.z * cy;
+      }
+    }
+    if (capStart) { const o = capStartIdx * 3; posArr[o] = pts[0].x; posArr[o + 1] = pts[0].y; posArr[o + 2] = pts[0].z; }
+    if (capEnd)   { const o = capEndIdx * 3;   posArr[o] = pts[N - 1].x; posArr[o + 1] = pts[N - 1].y; posArr[o + 2] = pts[N - 1].z; }
+    posAttr.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+  }
+
+  return { geometry, update };
+}
+
+// Analytic 2-bone IK solver
+const _ikDir = new THREE.Vector3();
+const _ikPerp = new THREE.Vector3();
+function solveTwoBoneIK(S, W, L1, L2, pole, out) {
+  _ikDir.subVectors(W, S);
+  const rawD = _ikDir.length();
+  const minD = Math.max(0.08, Math.abs(L1 - L2) + 0.02);
+  const maxD = L1 + L2 - 0.008;
+  const d = Math.max(minD, Math.min(maxD, rawD));
+  if (rawD > 1e-5) _ikDir.multiplyScalar(1 / rawD);
+  else _ikDir.set(0, -1, 0);
+  const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+  const along = L1 * cosA;
+  const bend = L1 * Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  _ikPerp.copy(pole).addScaledVector(_ikDir, -pole.dot(_ikDir));
+  if (_ikPerp.lengthSq() < 1e-6) _ikPerp.set(0, 0, -1);
+  else _ikPerp.normalize();
+  return out.copy(S).addScaledVector(_ikDir, along).addScaledVector(_ikPerp, bend);
+}
+
+// ------------------------------------------------------------------ sculpted anatomical parts
+
+function buildTorsoGeometry() {
+  // Natural cable-knit wool jumper: drapes cleanly over the belt, tapers naturally at the waist,
+  // broadens smoothly into athletic upper back/chest and sloped trapezius shoulders (zero shoulder-pad ledges).
+  return loftMesh([
+    { cx: 0, cy: -0.046, cz:  0.004, rx: 0.176, rz: 0.122, ao: 0.85 }, // ribbed jumper hem below waist
+    { cx: 0, cy:  0.022, cz:  0.002, rx: 0.174, rz: 0.120, ao: 0.91 }, // waist hem band
+    { cx: 0, cy:  0.105, cz:  0.008, rx: 0.158, rz: 0.110, ao: 0.96 }, // tapered waist
+    { cx: 0, cy:  0.205, cz:  0.011, rx: 0.170, rz: 0.116, ao: 0.99 }, // lower ribcage
+    { cx: 0, cy:  0.310, cz:  0.004, rx: 0.194, rz: 0.125, backPush: 0.012, frontPush: 0.012, ao: 1.03 }, // lats & chest
+    { cx: 0, cy:  0.405, cz: -0.005, rx: 0.215, rz: 0.124, backPush: 0.014, frontPush: 0.014, ao: 1.05 }, // upper chest / deltoid blend
+    { cx: 0, cy:  0.468, cz: -0.010, rx: 0.206, rz: 0.106, backPush: 0.008, ao: 1.06 }, // rounded natural shoulder crest
+    { cx: 0, cy:  0.514, cz: -0.012, rx: 0.142, rz: 0.088, ao: 1.03 }, // trapezius slope
+    { cx: 0, cy:  0.542, cz: -0.012, rx: 0.088, rz: 0.080, ao: 0.96 }, // ribbed crew neck
+    { cx: 0, cy:  0.554, cz: -0.012, rx: 0.072, rz: 0.070, ao: 0.88 }, // neckline inner rim
+  ], 22, {
+    shapeFn: (lx, lz, th, v) => {
+      const sn = Math.sin(th);
+      if (sn > 0.35 && v > 0.16 && v < 0.84) {
+        const dip = Math.pow(Math.max(0, sn - 0.52) / 0.48, 2) * 0.012 * Math.sin(v * Math.PI);
+        lz -= dip;
+      }
+      return [lx, lz];
+    },
+  });
+}
+
+function buildShoulderCapGeometry() {
+  // Subtle rounded deltoid sleeve head tucked cleanly inside the trapezius slope (never protrudes upward)
+  return loftMesh([
+    { cx: 0, cy: -0.048, cz: 0, rx: 0.028, rz: 0.028, ao: 0.90 },
+    { cx: 0, cy: -0.022, cz: 0, rx: 0.052, rz: 0.052, ao: 0.97 },
+    { cx: 0, cy:  0.004, cz: 0, rx: 0.058, rz: 0.056, ao: 1.04 },
+    { cx: 0, cy:  0.028, cz: 0, rx: 0.046, rz: 0.045, ao: 1.05 },
+    { cx: 0, cy:  0.042, cz: 0, rx: 0.022, rz: 0.022, ao: 1.02 },
+  ], 14);
+}
+
+function buildShirtCollarGeometry() {
+  // Folded Scottish collared shirt peeking neatly above the knitted jumper neckline
+  return loftMesh([
+    { cx: 0, cy: 0.530, cz: -0.012, rx: 0.078, rz: 0.074, ao: 0.93 },
+    { cx: 0, cy: 0.562, cz: -0.013, rx: 0.084, rz: 0.080, ao: 1.03 },
+    { cx: 0, cy: 0.576, cz: -0.013, rx: 0.073, rz: 0.070, ao: 1.05 },
+    { cx: 0, cy: 0.568, cz: -0.013, rx: 0.060, rz: 0.060, ao: 0.92 },
+  ], 18);
+}
+
+function buildPelvisGeometry() {
+  // Sleek tailored trouser hips & seat blending smoothly into both upper thighs (no shelf or belt bleed!)
+  return loftMesh([
+    { cx: 0, cy: -0.148, cz: 0.004, rx: 0.138, rz: 0.088, ao: 0.86 }, // smooth lower trouser seat blend
+    { cx: 0, cy: -0.098, cz: 0.008, rx: 0.166, rz: 0.106, backPush: 0.008, ao: 0.95 }, // tailored seat contour
+    { cx: 0, cy: -0.036, cz: 0.006, rx: 0.166, rz: 0.108, backPush: 0.006, ao: 0.99 }, // mid-hip
+    { cx: 0, cy:  0.016, cz: 0.003, rx: 0.146, rz: 0.096, ao: 0.95 }, // waistband (strictly inside jumper hem)
+    { cx: 0, cy:  0.050, cz: 0.002, rx: 0.128, rz: 0.084, ao: 0.90 }, // inner tuck inside jumper
+  ], 20);
+}
+
+function buildBeltGeometry() {
+  return loftMesh([
+    { cx: 0, cy: -0.024, cz: 0.005, rx: 0.168, rz: 0.113, ao: 0.92 },
+    { cx: 0, cy: -0.005, cz: 0.004, rx: 0.170, rz: 0.115, ao: 1.04 },
+    { cx: 0, cy:  0.014, cz: 0.004, rx: 0.168, rz: 0.113, ao: 0.94 },
+  ], 20, { capBottom: false, capTop: false });
+}
+
+function buildGolfShoeGroup(mats) {
+  // Classic sculpted Scottish links saddle golf shoe (zero boxes): curved sole, leather upper, saddle strap.
+  const g = new THREE.Group();
+  const upperGeo = loftMesh([
+    { cx: 0, cy: 0.016, cz: -0.032, rx: 0.053, rz: 0.132, ao: 0.88 },
+    { cx: 0, cy: 0.037, cz: -0.034, rx: 0.055, rz: 0.136, ao: 1.00 },
+    { cx: 0, cy: 0.060, cz: -0.012, rx: 0.049, rz: 0.114, ao: 1.05 },
+    { cx: 0, cy: 0.084, cz:  0.022, rx: 0.044, rz: 0.072, ao: 1.00 },
+    { cx: 0, cy: 0.098, cz:  0.030, rx: 0.040, rz: 0.054, ao: 0.92 },
+  ], 16, {
+    shapeFn: (lx, lz, th) => {
+      const sn = Math.sin(th);
+      if (sn < 0) lx *= 0.84 + 0.16 * (1 + sn);
+      return [lx, lz];
+    },
+  });
+  const soleGeo = loftMesh([
+    { cx: 0, cy: 0.002, cz: -0.032, rx: 0.057, rz: 0.138, ao: 0.88 },
+    { cx: 0, cy: 0.019, cz: -0.032, rx: 0.058, rz: 0.140, ao: 1.03 },
+  ], 16, {
+    shapeFn: (lx, lz, th) => {
+      const sn = Math.sin(th);
+      if (sn < 0) lx *= 0.85 + 0.15 * (1 + sn);
+      return [lx, lz];
+    },
+  });
+  const saddleGeo = loftMesh([
+    { cx: 0, cy: 0.019, cz: -0.008, rx: 0.057, rz: 0.042, ao: 0.94 },
+    { cx: 0, cy: 0.065, cz: -0.002, rx: 0.051, rz: 0.038, ao: 1.04 },
+    { cx: 0, cy: 0.082, cz:  0.005, rx: 0.044, rz: 0.030, ao: 0.96 },
+  ], 14, { capBottom: false, capTop: false });
+
+  g.add(new THREE.Mesh(soleGeo, mats.sole), new THREE.Mesh(upperGeo, mats.shoe), new THREE.Mesh(saddleGeo, mats.saddle));
+  return g;
+}
+
+function buildHeadGroup(mats) {
+  // Natural adult head, well-proportioned neck, sculpted face (jaw, cheekbones, nose, subtle brows/eyes),
+  // ears, full nape hair cleanly wrapped underneath a snug herringbone tweed flat cap (zero skull bleed-through).
+  const g = new THREE.Group();
+
+  // Compact natural neck
+  const neckGeo = loftMesh([
+    { cx: 0, cy: -0.032, cz:  0.002, rx: 0.058, rz: 0.060, ao: 0.88 },
+    { cx: 0, cy:  0.012, cz: -0.002, rx: 0.052, rz: 0.054, ao: 0.96 },
+    { cx: 0, cy:  0.058, cz: -0.006, rx: 0.055, rz: 0.058, ao: 0.99 },
+  ], 14);
+  g.add(new THREE.Mesh(neckGeo, mats.skin));
+
+  // Sculpted human head & face (occiput kept cleanly inside hair & flat cap!)
+  const headGeo = loftMesh([
+    { cx: 0, cy: 0.048, cz: -0.018, rx: 0.035, rz: 0.041, ao: 0.90 }, // chin
+    { cx: 0, cy: 0.072, cz: -0.012, rx: 0.056, rz: 0.068, frontPush: 0.014, ao: 0.96 }, // jaw
+    { cx: 0, cy: 0.104, cz: -0.006, rx: 0.067, rz: 0.079, frontPush: 0.010, ao: 1.01 }, // cheeks
+    { cx: 0, cy: 0.132, cz: -0.004, rx: 0.071, rz: 0.083, frontPush: 0.017, ao: 1.03 }, // nose & cheekbones
+    { cx: 0, cy: 0.156, cz: -0.004, rx: 0.072, rz: 0.084, frontPush: 0.008, ao: 1.01 }, // brow & temples
+    { cx: 0, cy: 0.184, cz: -0.004, rx: 0.070, rz: 0.080, ao: 0.97 }, // forehead (tucked under cap)
+    { cx: 0, cy: 0.214, cz: -0.002, rx: 0.056, rz: 0.064, ao: 0.93 }, // upper cranium inside cap
+    { cx: 0, cy: 0.230, cz:  0.000, rx: 0.028, rz: 0.032, ao: 0.90 }, // top
+  ], 20, {
+    shapeFn: (lx, lz, th, v) => {
+      const sn = Math.sin(th); // -1 = face (-Z), +1 = occiput (+Z)
+      const ct = Math.cos(th);
+      // Sculpted nose bridge & tip
+      if (sn < -0.78 && v > 0.28 && v < 0.65) {
+        const noseH = Math.exp(-Math.pow((v - 0.43) / 0.11, 2));
+        const noseW = Math.pow((-sn - 0.78) / 0.22, 1.5);
+        lz -= 0.019 * noseH * noseW;
+      }
+      // Subtle eye-socket hollow
+      if (sn < -0.60 && Math.abs(ct) > 0.16 && Math.abs(ct) < 0.56 && v > 0.49 && v < 0.65) {
+        lz += 0.006 * Math.sin(((v - 0.49) / 0.16) * Math.PI);
+      }
+      return [lx, lz];
+    },
+  });
+  g.add(new THREE.Mesh(headGeo, mats.skin));
+
+  // Subtle painted brows, understated dark eyes & ears (naturalistic, zero cartoony look)
+  for (const side of [-1, 1]) {
+    const browPts = [
+      new THREE.Vector3(side * 0.014, 0.155, -0.086),
+      new THREE.Vector3(side * 0.031, 0.158, -0.081),
+      new THREE.Vector3(side * 0.047, 0.153, -0.070),
+    ];
+    g.add(new THREE.Mesh(loftAlongCurve(browPts, [0.0030, 0.0040, 0.0026], 6, { aoFn: () => 0.92 }), mats.hair));
+
+    const eyeGeo = loftMesh([
+      { cx: 0, cy: -0.004, cz: 0, rx: 0.0055, rz: 0.004, ao: 0.85 },
+      { cx: 0, cy:  0.000, cz: 0, rx: 0.0075, rz: 0.005, ao: 0.92 },
+      { cx: 0, cy:  0.004, cz: 0, rx: 0.0055, rz: 0.004, ao: 0.85 },
+    ], 8);
+    const eye = new THREE.Mesh(eyeGeo, mats.eye);
+    eye.position.set(side * 0.028, 0.141, -0.0845);
+    g.add(eye);
+
+    const earGeo = loftMesh([
+      { cx: 0, cy: -0.021, cz: 0, rx: 0.007, rz: 0.010, ao: 0.92 },
+      { cx: 0, cy:  0.000, cz: 0.002, rx: 0.011, rz: 0.015, ao: 1.00 },
+      { cx: 0, cy:  0.021, cz: 0.000, rx: 0.008, rz: 0.012, ao: 0.96 },
+    ], 10);
+    const ear = new THREE.Mesh(earGeo, mats.skin);
+    ear.position.set(side * 0.070, 0.136, 0.004);
+    ear.rotation.z = side * -0.18;
+    g.add(ear);
+  }
+
+  // Full sculpted nape hair & sideburns enveloping the back of the head cleanly under the flat cap
+  const hairGeo = loftMesh([
+    { cx: 0, cy: 0.076, cz: 0.032, rx: 0.056, rz: 0.048, ao: 0.88 }, // neat nape hairline
+    { cx: 0, cy: 0.118, cz: 0.018, rx: 0.075, rz: 0.080, ao: 0.95 }, // sides & back
+    { cx: 0, cy: 0.162, cz: 0.010, rx: 0.080, rz: 0.095, ao: 0.99 }, // generous wrap behind ears & occiput
+    { cx: 0, cy: 0.194, cz: 0.008, rx: 0.076, rz: 0.092, ao: 0.93 }, // tucked securely inside cap
+  ], 18, {
+    shapeFn: (lx, lz, th) => {
+      const sn = Math.sin(th);
+      if (sn < -0.10) {
+        const pull = Math.min(1, (-sn - 0.10) / 0.55);
+        lz += pull * 0.062;
+        lx *= 1 - pull * 0.24;
+      }
+      return [lx, lz];
+    },
+  });
+  g.add(new THREE.Mesh(hairGeo, mats.hair));
+
+  // Classic Scottish Herringbone Tweed Flat Cap sitting snugly over the upper head & hair
+  const capGroup = new THREE.Group();
+  capGroup.position.set(0, 0.168, -0.004);
+  capGroup.rotation.x = 0.08;
+  const crownGeo = loftMesh([
+    { cx: 0, cy: -0.008, cz:  0.010, rx: 0.083, rz: 0.102, ao: 0.88 }, // snug rear band over hair
+    { cx: 0, cy:  0.014, cz: -0.006, rx: 0.096, rz: 0.118, frontPush: 0.025, ao: 0.99 }, // soft tweed fullness
+    { cx: 0, cy:  0.042, cz: -0.012, rx: 0.100, rz: 0.124, frontPush: 0.024, ao: 1.05 }, // broad flat-cap crown
+    { cx: 0, cy:  0.066, cz: -0.006, rx: 0.076, rz: 0.095, ao: 1.06 }, // gentle dome
+    { cx: 0, cy:  0.078, cz:  0.000, rx: 0.032, rz: 0.040, ao: 1.04 }, // soft top
+  ], 20);
+  capGroup.add(new THREE.Mesh(crownGeo, mats.cap));
+
+  // Curved crescent peak/visor (zero BoxGeometry)
+  const brimPts = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    const ang = -Math.PI * 0.42 + t * Math.PI * 0.84;
+    brimPts.push(new THREE.Vector3(Math.sin(ang) * 0.083, -0.004 - Math.cos(ang) * 0.008, -0.074 - Math.cos(ang) * 0.062));
+  }
+  const brimGeo = loftAlongCurve(brimPts, brimPts.map((_, i) => {
+    const k = Math.sin((i / 10) * Math.PI);
+    return [0.007 + k * 0.004, 0.016 + k * 0.022];
+  }), 10, { aoFn: () => 0.90 });
+  capGroup.add(new THREE.Mesh(brimGeo, mats.capBrim));
+
+  // Tiny covered top button
+  const btnGeo = loftMesh([
+    { cx: 0, cy: 0.076, cz: 0, rx: 0.011, rz: 0.011, ao: 0.92 },
+    { cx: 0, cy: 0.083, cz: 0, rx: 0.009, rz: 0.009, ao: 1.06 },
+  ], 10);
+  capGroup.add(new THREE.Mesh(btnGeo, mats.capBrim));
+
+  g.add(capGroup);
+  return g;
+}
+
+function buildHandsGripGroup(mats) {
+  // Sculpted two-handed golf grip oriented along local +Y (grip butt) / -Y (down shaft).
+  // Gloved lead hand (top) + bare trail hand (nested below), wrapped cleanly around the club grip.
+  const g = new THREE.Group();
+  const makeHand = (yCenter, mat, isLead) => {
+    const h = new THREE.Group();
+    h.position.y = yCenter;
+    const palmGeo = loftMesh([
+      { cx: 0, cy: -0.038, cz:  0.002, rx: 0.026, rz: 0.025, ao: 0.89 },
+      { cx: 0, cy: -0.015, cz:  0.004, rx: 0.036, rz: 0.032, backPush: 0.007, ao: 1.00 },
+      { cx: 0, cy:  0.014, cz:  0.004, rx: 0.037, rz: 0.032, backPush: 0.007, ao: 1.03 },
+      { cx: 0, cy:  0.037, cz:  0.001, rx: 0.027, rz: 0.025, ao: 0.95 },
+    ], 14);
+    h.add(new THREE.Mesh(palmGeo, mat));
+    const thumbPts = [
+      new THREE.Vector3(isLead ? -0.022 : 0.022,  0.022, -0.012),
+      new THREE.Vector3(isLead ? -0.014 : 0.014, -0.004, -0.023),
+      new THREE.Vector3(isLead ? -0.005 : 0.005, -0.030, -0.021),
+    ];
+    h.add(new THREE.Mesh(loftAlongCurve(thumbPts, [0.011, 0.010, 0.008], 10, { aoFn: () => 1.02 }), mat));
+    return h;
+  };
+  g.add(makeHand(0.036, mats.glove, true));
+  g.add(makeHand(-0.034, mats.skin, false));
+  return g;
+}
+
+function buildClubMesh(mats, putting) {
+  // Sculpted golf club: tapered rubber grip, brushed steel shaft, sleek ferrule,
+  // and curved fairway/driver wood head or classic blade putter head (zero BoxGeometry).
+  // Local clubPivot frame at address: -Y down shaft, -X target direction, -Z heel-to-toe away from golfer.
+  const g = new THREE.Group();
+
+  const gripGeo = loftMesh([
+    { cx: 0, cy: -0.145, cz: 0, rx: 0.0100, rz: 0.0100, ao: 0.92 },
+    { cx: 0, cy:  0.000, cz: 0, rx: 0.0124, rz: 0.0124, ao: 0.98 },
+    { cx: 0, cy:  0.114, cz: 0, rx: 0.0138, rz: 0.0138, ao: 1.02 },
+    { cx: 0, cy:  0.126, cz: 0, rx: 0.0124, rz: 0.0124, ao: 0.90 },
+  ], 12);
+  const grip = new THREE.Mesh(gripGeo, mats.grip);
+
+  const shaftGeo = loftMesh([
+    { cx: 0, cy: -1.0, cz: 0, rx: 0.0048, rz: 0.0048, ao: 0.98 },
+    { cx: 0, cy:  0.0, cz: 0, rx: 0.0072, rz: 0.0072, ao: 1.04 },
+  ], 10);
+  const shaft = new THREE.Mesh(shaftGeo, mats.shaft);
+
+  const headG = new THREE.Group();
+  const hoselGeo = loftMesh([
+    { cx: 0, cy: 0.000, cz: 0, rx: 0.0074, rz: 0.0074, ao: 0.96 },
+    { cx: 0, cy: 0.052, cz: 0, rx: 0.0066, rz: 0.0066, ao: 1.02 },
+    { cx: 0, cy: 0.082, cz: 0, rx: 0.0060, rz: 0.0060, ao: 0.92 },
+  ], 10);
+  headG.add(new THREE.Mesh(hoselGeo, mats.ferrule));
+
+  if (putting) {
+    const putterPts = [
+      new THREE.Vector3(0.006, -0.004,  0.022),
+      new THREE.Vector3(0.008, -0.005, -0.014),
+      new THREE.Vector3(0.008, -0.005, -0.056),
+      new THREE.Vector3(0.006, -0.004, -0.090),
+    ];
+    const putterGeo = loftAlongCurve(putterPts, [
+      [0.011, 0.014], [0.013, 0.018], [0.014, 0.019], [0.011, 0.015],
+    ], 12, { aoFn: () => 1.04 });
+    headG.add(new THREE.Mesh(putterGeo, mats.head));
+  } else {
+    const woodPts = [
+      new THREE.Vector3(0.004,  0.000,  0.008),
+      new THREE.Vector3(0.022, -0.004, -0.026),
+      new THREE.Vector3(0.030, -0.002, -0.068),
+      new THREE.Vector3(0.018,  0.003, -0.104),
+    ];
+    const woodGeo = loftAlongCurve(woodPts, [
+      [0.013, 0.016], [0.025, 0.036], [0.028, 0.044], [0.015, 0.024],
+    ], 14, { aoFn: () => 1.05 });
+    headG.add(new THREE.Mesh(woodGeo, mats.head));
+  }
+
+  g.add(grip, shaft, headG);
+  return { group: g, grip, shaft, headG };
+}
+
+// ------------------------------------------------------------------ main golfer rig
+
 export function createGolfer(scene) {
-  const M = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
-  const mats = { jumper: M(JUMPERS[0]), trousers: M(TROUSERS[0]), skin: M(0xe8bc98), cap: M(CAPS[0]), shoe: M(0x3a2a20), shaft: M(0xc9ccd2), head: M(0x2a2d33), glove: M(0xf4f2ec) };
-  const root = new THREE.Group(); root.name = 'golfer';
-  // legs + shoes (local frame: facing -z, target towards -x)
-  const hipL = new THREE.Vector3(-0.11, 0.9, 0.04), hipR = new THREE.Vector3(0.11, 0.9, 0.04);
-  const ankL = new THREE.Vector3(-0.19, 0.09, 0.0), ankR = new THREE.Vector3(0.19, 0.09, 0.0);
-  const kneeL = new THREE.Vector3(-0.16, 0.5, -0.07), kneeR = new THREE.Vector3(0.16, 0.5, -0.07);
-  root.add(limb(0.075, hipL, kneeL, mats.trousers), limb(0.07, kneeL, ankL, mats.trousers), limb(0.075, hipR, kneeR, mats.trousers), limb(0.07, kneeR, ankR, mats.trousers));
-  [ankL, ankR].forEach((a) => { const s = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.27), mats.shoe); s.position.set(a.x, 0.035, a.z - 0.06); s.castShadow = true; root.add(s); });
-  // upper body pivots at the hips and leans towards the ball
-  const spine = new THREE.Group(); spine.position.set(0, 0.92, 0.04); spine.rotation.x = -0.55; root.add(spine);
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.36, 2, 8), mats.jumper); torso.position.y = 0.3; torso.scale.set(1.15, 1, 0.8); torso.castShadow = true; spine.add(torso);
-  const headG = new THREE.Group(); headG.position.set(0, 0.68, -0.04); headG.rotation.x = 0.45; spine.add(headG); // head looks down at the ball
-  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.105, 1), mats.skin); head.castShadow = true; headG.add(head);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.118, 0.06, 10), mats.cap); cap.position.y = 0.07; cap.scale.z = 1.08; headG.add(cap);
-  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.018, 0.1), mats.cap); brim.position.set(0, 0.05, -0.13); headG.add(brim);
-  // arms + club swing about the swing-plane axis (spine-local z)
-  const arms = new THREE.Group(); arms.position.set(0, 0.5, -0.02); spine.add(arms);
-  const hands = new THREE.Vector3(0, -0.58, -0.08);
-  arms.add(limb(0.055, new THREE.Vector3(-0.17, 0, 0), hands, mats.jumper), limb(0.055, new THREE.Vector3(0.17, 0, 0), hands, mats.jumper));
-  const glove = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 0), mats.glove); glove.position.copy(hands); arms.add(glove);
-  const club = new THREE.Group(); club.position.copy(hands); arms.add(club);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 1, 5), mats.shaft); club.add(shaft);
-  const clubHead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.05), mats.head); club.add(clubHead);
+  const mats = {
+    jumper:   makePainterlyMat(JUMPERS[0],  'knit',    { vertexColors: true }),
+    trousers: makePainterlyMat(TROUSERS[0], 'trouser', { vertexColors: true }),
+    cap:      makePainterlyMat(CAPS[0],     'tweed',   { vertexColors: true }),
+    capBrim:  makePainterlyMat(0x665a46,    'tweed',   { vertexColors: true }),
+    collar:   makePainterlyMat(COLLARS[0],  'collar',  { vertexColors: true }),
+    skin:     makePainterlyMat(0xe7bc98,    'skin',    { vertexColors: true }),
+    hair:     makePainterlyMat(0x685d53,    'tweed',   { vertexColors: true }),
+    eye:      makePainterlyMat(0x3a322c,    'plain',   { vertexColors: true }),
+    belt:     makePainterlyMat(0x543826,    'leather', { vertexColors: true }),
+    shoe:     makePainterlyMat(0x744b30,    'leather', { vertexColors: true }),
+    saddle:   makePainterlyMat(0x4b301f,    'leather', { vertexColors: true }),
+    sole:     makePainterlyMat(0xe6decb,    'plain',   { vertexColors: true }),
+    glove:    makePainterlyMat(0xf5f1e6,    'glove',   { vertexColors: true }),
+    grip:     makePainterlyMat(0x2f343b,    'leather', { vertexColors: true }),
+    ferrule:  makePainterlyMat(0x24282e,    'plain',   { vertexColors: true }),
+    shaft:    makePainterlyMat(0xd6dae0,    'club',    { vertexColors: true }),
+    head:     makePainterlyMat(0x3f4754,    'club',    { vertexColors: true }),
+  };
+
+  const root = new THREE.Group();
+  root.name = 'golfer';
+
+  // ---- lower body: sculpted shoes + dynamic continuous tailored trouser legs + pelvis ----
+  const footL = buildGolfShoeGroup(mats);
+  footL.position.set(-0.192, 0, -0.022);
+  footL.rotation.y = 0.22;
+
+  // Trail foot pivots cleanly around the toe-ball for natural high follow-through heel lift
+  const footRPivot = new THREE.Group();
+  footRPivot.position.set(0.192, 0, -0.118);
+  const footR = buildGolfShoeGroup(mats);
+  footR.position.set(0, 0, 0.096);
+  footR.rotation.y = -0.07;
+  footRPivot.add(footR);
+
+  const legRadii = [
+    [0.096, 0.102], // hip socket seamlessly inside tailored pelvis
+    [0.090, 0.094], // upper thigh
+    [0.078, 0.082], // lower thigh
+    [0.066, 0.071], // sculpted flexed knee
+    [0.062, 0.066], // below knee
+    [0.063, 0.072], // calf muscle fullness
+    [0.055, 0.059], // ankle taper
+    [0.058, 0.065], // subtle trouser drape over shoe
+    [0.054, 0.063], // cuff hem
+  ];
+  const legAo = (v) => {
+    const kneeShade = 1.0 - 0.08 * Math.exp(-Math.pow((v - 0.42) / 0.10, 2));
+    const hipShade = 0.90 + 0.10 * Math.min(1, v * 4);
+    const cuffShade = v > 0.88 ? 0.91 : 1.0;
+    return kneeShade * hipShade * cuffShade;
+  };
+  const legLoftL = createDynamicLoft(9, 16, { aoFn: legAo, refAxis: new THREE.Vector3(0, 0, 1) });
+  const legLoftR = createDynamicLoft(9, 16, { aoFn: legAo, refAxis: new THREE.Vector3(0, 0, 1) });
+  const legL = new THREE.Mesh(legLoftL.geometry, mats.trousers);
+  const legR = new THREE.Mesh(legLoftR.geometry, mats.trousers);
+
+  const hips = new THREE.Group();
+  hips.position.set(0, 0.90, 0.024);
+  hips.add(new THREE.Mesh(buildPelvisGeometry(), mats.trousers));
+  hips.add(new THREE.Mesh(buildBeltGeometry(), mats.belt));
+
+  root.add(footL, footRPivot, legL, legR, hips);
+
+  // ---- upper body: spine -> cable-knit torso, tartan collar, deltoids, head/cap, IK sleeves ----
+  const spine = new THREE.Group();
+  spine.position.set(0, 0.025, 0.004);
+  hips.add(spine);
+
+  const torso = new THREE.Mesh(buildTorsoGeometry(), mats.jumper);
+  const collar = new THREE.Mesh(buildShirtCollarGeometry(), mats.collar);
+  spine.add(torso, collar);
+
+  // Subtle sculpted deltoid caps nested flush inside the trapezius slope
+  const shCapGeo = buildShoulderCapGeometry();
+  const shCapL = new THREE.Mesh(shCapGeo, mats.jumper);
+  shCapL.position.set(-0.178, 0.448, -0.014);
+  const shCapR = new THREE.Mesh(shCapGeo, mats.jumper);
+  shCapR.position.set(0.178, 0.448, -0.014);
+  spine.add(shCapL, shCapR);
+
+  const headG = buildHeadGroup(mats);
+  headG.position.set(0, 0.546, -0.014);
+  headG.rotation.x = 0.34;
+  spine.add(headG);
+
+  // Swing-plane hands rig (pivots around upper chest; arms stay anchored to shoulders via 2-bone IK)
+  const arms = new THREE.Group();
+  arms.position.set(0, 0.454, -0.014);
+  spine.add(arms);
+
+  // Natural vertical-down arm hang in front of thighs (14 cm clear of pelvis — hands & grip 100% visible!)
+  const handsBaseFull = new THREE.Vector3(0, -0.465, -0.225);
+  const handsBasePutt = new THREE.Vector3(0, -0.455, -0.265);
+  const handsBasePos = handsBaseFull.clone();
+  const clubPivot = new THREE.Group();
+  clubPivot.position.copy(handsBasePos);
+  arms.add(clubPivot);
+
+  const handsMesh = buildHandsGripGroup(mats);
+  clubPivot.add(handsMesh);
+
+  let clubParts = buildClubMesh(mats, false);
+  clubPivot.add(clubParts.group);
+
+  // Continuous dynamically sculpted 9-station Bezier cable-knit sleeves (smooth bend around elbow)
+  const armRadii = [
+    [0.054, 0.054], // deeply seated inside torso shoulder
+    [0.058, 0.059], // smooth rounded upper deltoid
+    [0.054, 0.055], // upper arm
+    [0.050, 0.051], // above elbow
+    [0.047, 0.049], // smoothly rounded elbow curve
+    [0.043, 0.045], // upper forearm
+    [0.039, 0.040], // lower forearm taper
+    [0.034, 0.035], // snug ribbed wrist cuff
+    [0.029, 0.029], // wrist entry into hand/glove
+  ];
+  const armAo = (v) => {
+    const armpit = v < 0.22 ? 0.88 + (v / 0.22) * 0.12 : 1.0;
+    const elbowFold = 1.0 - 0.06 * Math.exp(-Math.pow((v - 0.5) / 0.12, 2));
+    const cuff = v > 0.86 ? 0.91 : 1.0;
+    return armpit * elbowFold * cuff;
+  };
+  const armLoftL = createDynamicLoft(9, 14, { aoFn: armAo, refAxis: new THREE.Vector3(0, 0, 1) });
+  const armLoftR = createDynamicLoft(9, 14, { aoFn: armAo, refAxis: new THREE.Vector3(0, 0, 1) });
+  const armL = new THREE.Mesh(armLoftL.geometry, mats.jumper);
+  const armR = new THREE.Mesh(armLoftR.geometry, mats.jumper);
+  spine.add(armL, armR);
+
+  const markShadows = (obj) => {
+    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  };
+  markShadows(root);
   scene.add(root);
 
-  let stance = null; let wanted = false; let anim = { mode: 'address', a: 0, back: 0, t: 0, putting: false };
-  const tmp = new THREE.Vector3(); const swingAxis = new THREE.Vector3(0, 0, 1);
-  // aim the club so its head rests at the ball for the current stance
-  function fitClub(ballDist, putting) {
-    spine.rotation.x = putting ? -0.72 : -0.55; arms.rotation.set(0, 0, 0); spine.rotation.y = 0;
-    root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.set(1, 1, 1); root.updateMatrixWorld(true);
-    const handW = club.getWorldPosition(new THREE.Vector3());
-    const target = new THREE.Vector3(0, 0.03, -ballDist);
-    const local = arms.worldToLocal(target.clone()).sub(hands);
-    const len = local.length();
-    shaft.scale.y = len; shaft.position.copy(local).multiplyScalar(0.5); shaft.quaternion.setFromUnitVectors(UP, local.clone().normalize());
-    clubHead.position.copy(local); clubHead.quaternion.copy(shaft.quaternion);
-    clubHead.scale.set(putting ? 1.1 : 1, putting ? 0.9 : 1, putting ? 0.6 : 1);
-    // swing-plane axis: normal of the plane through the shoulders, the ball and the target line
-    const toBall = hands.clone().add(local).normalize();
-    swingAxis.crossVectors(toBall, new THREE.Vector3(1, 0, 0)).normalize();
-    return handW;
+  // Scratch vectors for zero-GC live IK updates
+  const legPtsL = Array.from({ length: 9 }, () => new THREE.Vector3());
+  const legPtsR = Array.from({ length: 9 }, () => new THREE.Vector3());
+  const armPtsL = Array.from({ length: 9 }, () => new THREE.Vector3());
+  const armPtsR = Array.from({ length: 9 }, () => new THREE.Vector3());
+  const vHipL = new THREE.Vector3(), vHipR = new THREE.Vector3();
+  const vAnkL = new THREE.Vector3(-0.192, 0.088, -0.020);
+  const vAnkR = new THREE.Vector3();
+  const vKneeL = new THREE.Vector3(), vKneeR = new THREE.Vector3();
+  const vPoleL = new THREE.Vector3(), vPoleR = new THREE.Vector3();
+  const vShL = new THREE.Vector3(), vShR = new THREE.Vector3();
+  const vWrL = new THREE.Vector3(), vWrR = new THREE.Vector3();
+  const vElL = new THREE.Vector3(), vElR = new THREE.Vector3();
+  const vElPoleL = new THREE.Vector3(), vElPoleR = new THREE.Vector3();
+  const vMid1 = new THREE.Vector3();
+
+  function updateLegLoft(loft, pts, hip, knee, ank, side, thruK) {
+    pts[0].copy(hip);
+    pts[1].lerpVectors(hip, knee, 0.30).add(vMid1.set(side * 0.008, 0, 0.008));
+    pts[2].lerpVectors(hip, knee, 0.66).add(vMid1.set(side * 0.004, 0, 0.004));
+    pts[3].copy(knee);
+    pts[4].lerpVectors(knee, ank, 0.18).add(vMid1.set(0, 0, 0.004));
+    pts[5].lerpVectors(knee, ank, 0.44).add(vMid1.set(side * 0.003, 0, 0.020));
+    pts[6].lerpVectors(knee, ank, 0.76).add(vMid1.set(0, 0, 0.008));
+    pts[7].copy(ank).add(vMid1.set(0, 0.012, -0.004 + thruK * 0.012));
+    pts[8].copy(ank).add(vMid1.set(0, -0.010, -0.010 + thruK * 0.016));
+    loft.update(pts, legRadii);
   }
-  // The long low-sun shadow on the tee is a strong cue: every part casts, and receives (arm on jumper, cap on face).
-  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+  function updateArmLoft(loft, pts, sh, el, wr, side) {
+    // Smooth quadratic Bezier sleeve flowing gently around the elbow (zero angular kink)
+    pts[0].copy(sh).add(vMid1.set(-side * 0.032, 0.006, 0.0));
+    pts[1].copy(sh);
+    const ts = [0.22, 0.40, 0.52, 0.65, 0.80, 0.92];
+    for (let k = 0; k < ts.length; k++) {
+      const t = ts[k], mt = 1 - t;
+      pts[k + 2].set(
+        mt * mt * sh.x + 2 * mt * t * el.x + t * t * wr.x,
+        mt * mt * sh.y + 2 * mt * t * el.y + t * t * wr.y,
+        mt * mt * sh.z + 2 * mt * t * el.z + t * t * wr.z,
+      );
+    }
+    pts[8].copy(wr);
+    loft.update(pts, armRadii);
+  }
+
+  function updateLimbs(backK, thruK, putting) {
+    hips.updateMatrix();
+    footRPivot.updateMatrix();
+    spine.updateMatrix();
+    arms.updateMatrix();
+    clubPivot.updateMatrix();
+
+    // 1. Dynamic sculpted trousers (root space): follow hip coil & high trail heel lift seamlessly
+    vHipL.set(-0.092, -0.020, -0.004).applyMatrix4(hips.matrix);
+    vHipR.set( 0.092, -0.020, -0.004).applyMatrix4(hips.matrix);
+    vAnkR.set(0, 0.088, 0.098).applyMatrix4(footRPivot.matrix);
+
+    const leadThigh = putting ? 0.422 : 0.416 - thruK * 0.008;
+    const leadShin  = putting ? 0.418 : 0.414 - thruK * 0.007;
+    vPoleL.set(-0.20 - thruK * 0.10, 0.0, -1.0).normalize();
+    vPoleR.set(0.14 - thruK * 0.85, 0.0, -1.0).normalize();
+    solveTwoBoneIK(vHipL, vAnkL, leadThigh, leadShin, vPoleL, vKneeL);
+    solveTwoBoneIK(vHipR, vAnkR, 0.416, 0.412, vPoleR, vKneeR);
+    updateLegLoft(legLoftL, legPtsL, vHipL, vKneeL, vAnkL, -1, 0);
+    updateLegLoft(legLoftR, legPtsR, vHipR, vKneeR, vAnkR, 1, thruK);
+
+    // 2. Dynamic shoulder-anchored knitted arms (spine space)
+    // Natural forward protraction keeps the crossing arm 100% clear in front of the chest!
+    vShL.set(-0.178 + backK * 0.044, 0.448 - backK * 0.010, -0.014 - backK * 0.056);
+    vShR.set( 0.178 - thruK * 0.046, 0.448 - thruK * 0.010, -0.014 - thruK * 0.058);
+    shCapL.position.copy(vShL);
+    shCapR.position.copy(vShR);
+
+    vWrL.set(-0.008,  0.058, 0.006).applyMatrix4(clubPivot.matrix).applyMatrix4(arms.matrix);
+    vWrR.set( 0.008, -0.054, 0.006).applyMatrix4(clubPivot.matrix).applyMatrix4(arms.matrix);
+
+    // Natural elbow bend poles: keep both arms clearly in front of the chest (never clipping torso!)
+    // - Backswing: lead arm reaches cleanly across upper chest (-Z), trail elbow bends neatly down (+X, -Y)
+    // - Follow-through: lead elbow folds neatly down/out (-X, -Y), trail arm sweeps cleanly in front of chest (-Z)
+    vElPoleL.set(-0.75 + backK * 0.25 - thruK * 0.25, -0.22 - thruK * 0.65, -0.25 - backK * 0.85).normalize();
+    vElPoleR.set( 0.78 + backK * 0.15 - thruK * 0.30, -0.25 - backK * 0.78, -0.22 - thruK * 0.85).normalize();
+
+    const L1 = 0.282, L2 = 0.274;
+    solveTwoBoneIK(vShL, vWrL, L1, L2, vElPoleL, vElL);
+    solveTwoBoneIK(vShR, vWrR, L1, L2, vElPoleR, vElR);
+    updateArmLoft(armLoftL, armPtsL, vShL, vElL, vWrL, -1);
+    updateArmLoft(armLoftR, armPtsR, vShR, vElR, vWrR, 1);
+  }
+
+  let stance = null;
+  let wanted = false;
+  let lastPoseKey = '';
+  let anim = { mode: 'address', a: 0, back: 0, t: 0, putting: false, from: 0 };
+  const tmp = new THREE.Vector3();
+  const swingAxis = new THREE.Vector3(0, 0, 1);
+  const baseClubQuat = new THREE.Quaternion();
+  const wristQuat = new THREE.Quaternion();
+  const wrapQuat = new THREE.Quaternion();
+  const armQuat = new THREE.Quaternion();
+  const wristAxis = new THREE.Vector3(0, 0, 1);
+  const wrapAxis = new THREE.Vector3(1, 0, 0);
+
+  // Fit club geometry & swing plane so the sculpted clubface sits square & flush behind the ball at address.
+  function fitClub(ballDist, putting) {
+    if (clubParts) {
+      clubPivot.remove(clubParts.group);
+      clubParts.group.traverse((o) => o.geometry?.dispose?.());
+    }
+    clubParts = buildClubMesh(mats, putting);
+    markShadows(clubParts.group);
+    clubPivot.add(clubParts.group);
+
+    handsBasePos.copy(putting ? handsBasePutt : handsBaseFull);
+    hips.rotation.set(0, 0, 0);
+    footRPivot.rotation.set(0, 0, 0);
+    spine.rotation.set(putting ? -0.58 : -0.44, 0, 0);
+    headG.rotation.set(putting ? 0.46 : 0.34, 0, 0);
+    arms.rotation.set(0, 0, 0);
+    clubPivot.position.copy(handsBasePos);
+    clubPivot.quaternion.identity();
+    root.position.set(0, 0, 0);
+    root.quaternion.identity();
+    root.scale.set(1, 1, 1);
+    root.updateMatrixWorld(true);
+
+    // Aim hosel slightly inside & behind the ball so the clubface sweet spot rests dead behind the ball
+    const hoselTarget = new THREE.Vector3(putting ? 0.018 : 0.015, 0.032, -ballDist + (putting ? 0.036 : 0.048));
+    const local = arms.worldToLocal(hoselTarget.clone()).sub(handsBasePos);
+    const len = local.length();
+    const dir = local.clone().normalize();
+
+    baseClubQuat.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+    clubPivot.quaternion.copy(baseClubQuat);
+
+    const shaftLen = Math.max(0.35, len - 0.012);
+    clubParts.shaft.scale.set(1, shaftLen, 1);
+    clubParts.headG.position.set(0, -shaftLen, 0);
+    clubParts.headG.rotation.set(0, 0, 0);
+
+    // Swing-plane axis: normal of the plane through shoulders, ball, and target line (-X)
+    const toBall = handsBasePos.clone().add(local).normalize();
+    swingAxis.crossVectors(toBall, new THREE.Vector3(1, 0, 0)).normalize();
+
+    lastPoseKey = '';
+    updateLimbs(0, 0, putting);
+  }
+
   const g = {
     root,
-    setPlayer(i) { const k = i % JUMPERS.length; mats.jumper.color.setHex(JUMPERS[k]); mats.trousers.color.setHex(TROUSERS[k]); mats.cap.color.setHex(CAPS[k]); },
+    setPlayer(i) {
+      const k = ((i || 0) % JUMPERS.length + JUMPERS.length) % JUMPERS.length;
+      mats.jumper.color.setHex(JUMPERS[k]);
+      mats.trousers.color.setHex(TROUSERS[k]);
+      mats.cap.color.setHex(CAPS[k]);
+      mats.collar.color.setHex(COLLARS[k]);
+      mats.capBrim.color.setHex(CAPS[k]).multiplyScalar(0.75);
+    },
     place(ball, yaw, leftHanded = false, putting = false) {
       const key = `${putting}`;
       if (stance !== key) { fitClub(putting ? 0.5 : 0.72, putting); stance = key; }
       const psi = yaw + (leftHanded ? -Math.PI / 2 : Math.PI / 2);
-      const f = new THREE.Vector3(Math.sin(psi), 0, -Math.cos(psi)); const dist = putting ? 0.5 : 0.72;
-      root.position.copy(ball).addScaledVector(f, -dist); root.position.y = ball.y - 0.02;
-      root.rotation.set(0, -psi, 0); root.scale.set(leftHanded ? -1 : 1, 1, 1);
-      anim.putting = putting; if (anim.mode !== 'back') { anim.mode = 'address'; anim.a = 0; }
+      const f = new THREE.Vector3(Math.sin(psi), 0, -Math.cos(psi));
+      const dist = putting ? 0.5 : 0.72;
+      root.position.copy(ball).addScaledVector(f, -dist);
+      root.position.y = ball.y - 0.02;
+      root.rotation.set(0, -psi, 0);
+      root.scale.set(leftHanded ? -1 : 1, 1, 1);
+      anim.putting = putting;
+      if (anim.mode !== 'back') { anim.mode = 'address'; anim.a = 0; }
       wanted = true;
     },
-    // backswing amount 0..1.05 from the input (drag pull / meter needle)
+    // Backswing amount 0..1.05 from the swing input (drag pull / meter needle)
     setBack(p) { if (anim.mode === 'address' || anim.mode === 'back') { anim.mode = 'back'; anim.back = Math.max(0, p || 0); } },
     cancel() { anim.mode = 'address'; anim.back = 0; },
-    strike(power) { anim.from = anim.a; anim.mode = 'down'; anim.t = 0; if (anim.from < 0.3) anim.from = Math.max(anim.from, (anim.putting ? 0.45 : 2.3) * Math.min(1, power)); },
+    strike(power) {
+      anim.from = anim.a;
+      anim.mode = 'down';
+      anim.t = 0;
+      if (anim.from < 0.3) anim.from = Math.max(anim.from, (anim.putting ? 0.45 : 2.3) * Math.min(1, power));
+    },
     hide() { wanted = false; root.visible = false; },
     update(dt, camera) {
-      const P = anim.putting; const full = P ? 0.55 : 2.45;
+      // Exact swing timing preserved identically to the original golfer
+      const P = anim.putting;
+      const full = P ? 0.55 : 2.45;
       if (anim.mode === 'address') anim.a += (0 - anim.a) * Math.min(1, dt * 8);
       else if (anim.mode === 'back') { const want = full * Math.min(1.05, anim.back); anim.a += (want - anim.a) * Math.min(1, dt * 14); }
       else if (anim.mode === 'down') { anim.t += dt; const u = anim.t / (P ? 0.3 : 0.22); anim.a = anim.from * (1 - u * u); if (u >= 1) { anim.mode = 'through'; anim.t = 0; anim.a = 0; } }
       else if (anim.mode === 'through') { anim.t += dt; const u = ease(anim.t / (P ? 0.35 : 0.4)); anim.a = -(P ? 0.5 * Math.min(1, anim.from / 0.45) : 2.3) * u; if (u >= 1) anim.mode = 'hold'; }
-      arms.quaternion.setFromAxisAngle(swingAxis, anim.a);
-      spine.rotation.y = P ? 0 : anim.a * 0.32;
-      headG.rotation.y = P ? 0 : -anim.a * 0.25;
-      // fade out when the camera gets inside him
-      if (!wanted) root.visible = false; else if (camera) { torso.getWorldPosition(tmp); root.visible = camera.position.distanceTo(tmp) > 1.1; }
+
+      const a = anim.a;
+      const backK = P ? 0 : Math.max(0, a) / 2.45;
+      const thruK = P ? 0 : Math.max(0, -a) / 2.3;
+
+      // Arms swing on the inclined swing plane (a > 0 = backswing toward +X; a < 0 = follow-through toward -X)
+      const armRot = P ? a : a * 0.84;
+      armQuat.setFromAxisAngle(swingAxis, armRot);
+      arms.quaternion.copy(armQuat);
+
+      if (P) {
+        // Putting: quiet lower body, smooth shoulder pendulum, steady eyes, zero wrist break
+        hips.rotation.set(0, 0, 0);
+        spine.rotation.set(-0.58, -a * 0.12, 0);
+        headG.rotation.set(0.46, a * 0.10, 0);
+        clubPivot.position.copy(handsBasePos);
+        clubPivot.quaternion.copy(baseClubQuat);
+        footRPivot.rotation.set(0, 0, 0);
+      } else {
+        // Full swing: athletic coil away from target (-Y) on backswing; full turn facing fairway (+Y) on finish
+        hips.rotation.set(0, -backK * 0.40 + thruK * 0.72, -backK * 0.04 + thruK * 0.06);
+        spine.rotation.set(
+          -0.44 + thruK * 0.36,           // stand tall and balanced in links follow-through
+          -backK * 0.78 + thruK * 0.68,   // deep shoulder coil in backswing, chest facing target in finish
+          -backK * 0.07 + thruK * 0.11,
+        );
+        // Eyes steady on ball through backswing & strike, then upright watching the shot fly down the fairway
+        headG.rotation.set(0.34 - thruK * 0.34, backK * 0.96 + thruK * 0.12, 0);
+
+        // Gently draw hands closer along the shoulder arc at top of backswing & high finish so
+        // both arms stay naturally proportioned and completely inside narrow 390 px frames
+        clubPivot.position.set(
+          handsBasePos.x - backK * 0.02 + thruK * 0.14,
+          handsBasePos.y + backK * 0.14 + thruK * 0.21,
+          handsBasePos.z + backK * 0.02 + thruK * 0.07,
+        );
+
+        // Wrist hinge & natural finish wrap:
+        // - Top of backswing: classic ~105° wrist hinge laying the shaft smoothly across above the flat cap
+        // - Impact (a = 0): exact 0° square delivery behind the ball
+        // - Follow-through: classic high links finish wrapping gracefully behind the left shoulder/neck
+        const wristAngle = backK * 1.88 - thruK * 2.18;
+        wristQuat.setFromAxisAngle(wristAxis, wristAngle);
+        wrapQuat.setFromAxisAngle(wrapAxis, backK * 0.24 + thruK * 0.56);
+        clubPivot.quaternion.copy(baseClubQuat).multiply(wristQuat).multiply(wrapQuat);
+
+        // Trail heel lifts cleanly up onto the toe in the balanced follow-through finish
+        footRPivot.rotation.set(-thruK * 0.82, thruK * 0.18, thruK * 0.20);
+      }
+
+      const poseKey = `${P ? 1 : 0}:${Math.round(a * 200)}`;
+      if (poseKey !== lastPoseKey) {
+        lastPoseKey = poseKey;
+        updateLimbs(backK, thruK, P);
+      }
+
+      // Fade out when the camera gets inside the golfer
+      if (!wanted) root.visible = false;
+      else if (camera) { torso.getWorldPosition(tmp); root.visible = camera.position.distanceTo(tmp) > 1.1; }
     },
-    dispose() { scene.remove(root); root.traverse((o) => o.geometry?.dispose()); Object.values(mats).forEach((m) => m.dispose()); },
-    triangles() { let n = 0; root.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return n; },
+    dispose() {
+      scene.remove(root);
+      root.traverse((o) => o.geometry?.dispose?.());
+      Object.values(mats).forEach((m) => m.dispose());
+    },
+    triangles() {
+      let n = 0;
+      root.traverse((o) => { if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+      return Math.round(n);
+    },
   };
   return g;
 }

@@ -214,7 +214,8 @@ export async function assembleWorld(def, scene, opts = {}) {
       if (people) people.update(time);
       flag.uniforms.uTime.value = time;
       flag.uniforms.uWave.value = clamp((speed / 10) * W.windMul, 0.12, 1);
-      flag.group.rotation.y = Math.PI / 2 - dir;
+      if (flag.update) flag.update(camera, dir);
+      else flag.group.rotation.y = Math.PI / 2 - dir;
       sway.uTime.value = time * (0.7 + 0.3 * W.windMul);
       const sw = clamp((speed / 12) * W.windMul, 0.05, 1.2) * 0.5;
       sway.uWindVec.value.set(wx * sw, wz * sw);
