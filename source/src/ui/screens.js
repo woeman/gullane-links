@@ -4,6 +4,7 @@ import { MODES } from '../game/round.js';
 import { COURSES } from '../courses/index.js';
 import { WEATHER } from '../game/weather.js';
 import { titleScene, loadingScene, headerScene, modeArt, weatherArt, timeOfDayArt, difficultyArt, teeMarker, emblem, attachParallax } from './art.js';
+import { THEME_ORDER, THEMES, activeTheme, resolveTheme, themePreviewArt } from './themes.js';
 import { deps } from '../game/deps.js';
 import { getPortrait as stubPortrait } from '../game/stubs/portrait.js';
 
@@ -45,18 +46,20 @@ export function createScreens(root) {
     },
     title({ resume, onPlay, onResume, onProfile, onSettings, greeting, onLesson, offerLesson }) {
       clearInterval(tipTimer);
-      const node = h('div', { class: 'screen title' }, h('div', { class: 'art-wrap', html: titleScene() }),
+      const node = h('div', { class: 'screen title' }, h('div', { class: 'art-wrap', html: titleScene(activeTheme().id) }),
         h('div', { class: 'title-wrap' },
-          h('div', { class: 'emblem-wrap', html: emblem() }),
-          h('h1', { class: 'brand' }, 'Gullane Links'), h('div', { class: 'tagline' }, 'East Lothian · Scotland'), tartan(),
-          h('div', { class: 'menu-col' },
-            resume ? h('button', { class: 'btn primary', type: 'button', onClick: onResume }, icon('play'), h('span', {}, 'Resume round'), h('small', {}, resume)) : null,
-            h('button', { class: `btn ${resume ? '' : 'primary'}`, type: 'button', onClick: onPlay, 'data-test': 'play' }, icon('flag'), h('span', {}, 'Play golf')),
-            h('div', { class: 'row2' },
-              h('button', { class: 'btn', type: 'button', onClick: onProfile }, icon('user'), h('span', {}, 'Profile')),
-              h('button', { class: 'btn', type: 'button', onClick: onSettings }, icon('gear'), h('span', {}, 'Settings'))),
-            onLesson ? h('button', { class: 'btn lesson', type: 'button', 'data-test': 'lesson', onClick: onLesson }, icon('flag'), h('span', {}, 'Lesson with Hamish')) : null),
-          greeting?.text ? h('div', { class: 'title-greet', 'data-test': 'greeting' }, h('img', { class: 'tg-face', src: greeting.portrait || portrait(greeting.mood), alt: 'Hamish' }), h('div', { class: 'tg-bubble' }, greeting.text)) : null));
+          h('div', { class: 'title-head' },
+            h('div', { class: 'emblem-wrap', html: emblem() }),
+            h('h1', { class: 'brand' }, 'Gullane Links'), h('div', { class: 'tagline' }, 'East Lothian · Scotland'), tartan()),
+          h('div', { class: 'title-actions' },
+            h('div', { class: 'menu-col' },
+              resume ? h('button', { class: 'btn primary', type: 'button', onClick: onResume }, icon('play'), h('span', {}, 'Resume round'), h('small', {}, resume)) : null,
+              h('button', { class: `btn ${resume ? '' : 'primary'}`, type: 'button', onClick: onPlay, 'data-test': 'play' }, icon('flag'), h('span', {}, 'Play golf')),
+              h('div', { class: 'row2' },
+                h('button', { class: 'btn', type: 'button', onClick: onProfile }, icon('user'), h('span', {}, 'Profile')),
+                h('button', { class: 'btn', type: 'button', onClick: onSettings }, icon('gear'), h('span', {}, 'Settings'))),
+              onLesson ? h('button', { class: 'btn lesson', type: 'button', 'data-test': 'lesson', onClick: onLesson }, icon('flag'), h('span', {}, 'Lesson with Hamish')) : null),
+            greeting?.text ? h('div', { class: 'title-greet', 'data-test': 'greeting' }, h('img', { class: 'tg-face', src: greeting.portrait || portrait(greeting.mood), alt: 'Hamish' }), h('div', { class: 'tg-bubble' }, greeting.text)) : null)));
       show(node); const detach = attachParallax(node);
       if (offerLesson && onLesson) { // very first launch: Hamish offers a lesson
         const box = h('div', { class: 'offer', 'data-test': 'lesson-offer' }, h('div', { class: 'offer-card' }, h('img', { class: 'tg-face', src: portrait('happy'), alt: 'Hamish' }),
@@ -119,9 +122,12 @@ export function createScreens(root) {
 
 export function settingsPanel(settings, onChange, onBack, inGame = false) {
   const set = (k) => (v) => { settings[k] = v; onChange(settings, k); };
+  const themeOpts = THEME_ORDER.map((id) => ({ value: id, label: THEMES[id].label, sub: THEMES[id].sub, art: themePreviewArt(id) }));
   return h('div', { class: `screen setup illustrated${inGame ? ' modal-screen' : ''}` }, h('div', { class: 'art-wrap hero', html: headerScene('settings') }),
     h('div', { class: 'panel-head' }, h('button', { class: 'hud-btn', type: 'button', 'aria-label': 'Back', onClick: onBack }, icon('left')), h('h2', {}, 'Settings')),
     h('div', { class: 'panel-scroll' }, h('div', { class: 'hero-space' }),
+      h('section', { class: 'set-sec' }, h('h3', {}, 'Theme'), segmented(themeOpts, resolveTheme(settings.theme), set('theme'), 'themes cards'),
+        h('div', { class: 'note' }, 'Changes the look right away without interrupting your round.')),
       h('section', { class: 'set-sec' }, h('h3', {}, 'Swing style'), segmented([{ value: 'drag', label: 'Drag & flick', sub: 'Pull down, flick up' }, { value: 'meter', label: 'Two-tap meter', sub: 'Tap, tap, tap' }], settings.swingStyle, set('swingStyle'))),
       h('section', { class: 'set-sec' }, h('h3', {}, 'Graphics quality'), segmented(['auto', 'low', 'medium', 'high'].map((q) => ({ value: q, label: q[0].toUpperCase() + q.slice(1) })), settings.quality, set('quality')),
         h('div', { class: 'note' }, 'Quality changes apply from the next round.')),

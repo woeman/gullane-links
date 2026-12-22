@@ -78,20 +78,23 @@ void main() {
   float azc = dot(normalize(d.xz + 1e-5), sxz) * 0.5 + 0.5;
   float lowSun = 1.0 - smoothstep(0.05, 0.75, uSunDir.y);
   // horizon warms toward the sun's azimuth (Mie forward scatter), more when the sun is low
-  vec3 hor = mix(uHorizon, uHorizonSun, pow(azc, 2.5 + 2.0 * (1.0 - lowSun)) * uSunVis * (0.6 + 0.4 * lowSun));
+  vec3 hor = mix(uHorizon, uHorizonSun, pow(azc, 2.2 + 2.0 * (1.0 - lowSun)) * uSunVis * (0.65 + 0.45 * lowSun));
   // analytic gradient: optical depth falls off with elevation; darkest about 90 degrees from the sun
   // per-channel falloff: red leaves the gradient first, so warm horizons blend into blue without going purple
   vec3 tt = 1.0 - exp(-yh * vec3(5.6, 4.0, 3.1));
   float t = tt.g;
   vec3 col = mix(hor, uZenith, tt);
   col *= 1.0 - 0.1 * (1.0 - azc) * t * uSunVis;
-  // narrow bright band right on the horizon (multiple scattering)
-  col = mix(col, hor * 1.04, exp(-yh * 30.0) * 0.55);
+  // narrow bright band right on the horizon (multiple scattering) + subtle Belt of Venus opposite a low sun
+  col = mix(col, hor * 1.05, exp(-yh * 28.0) * 0.58);
+  float antiSun = pow(1.0 - azc, 2.0) * lowSun * lowSun * uSunVis;
+  float belt = smoothstep(0.01, 0.08, yh) * (1.0 - smoothstep(0.11, 0.28, yh));
+  col = mix(col, mix(uHorizon, vec3(0.95, 0.72, 0.74), 0.45), belt * antiSun * 0.34);
   // sun halo, aureole and disc
-  float halo = pow(mup, 10.0) * 0.1 + pow(mup, 90.0) * 0.35 + pow(mup, 1200.0) * 1.6;
-  col += uSunColor * halo * uSunVis * (0.65 + 0.7 * lowSun);
-  float disc = smoothstep(0.99989, 0.99995, mu);
-  col += uSunColor * disc * 14.0 * uSunVis;
+  float halo = pow(mup, 8.0) * 0.14 + pow(mup, 70.0) * 0.42 + pow(mup, 1100.0) * 1.8;
+  col += uSunColor * halo * uSunVis * (0.68 + 0.85 * lowSun);
+  float disc = smoothstep(0.99988, 0.99995, mu);
+  col += uSunColor * disc * 15.0 * uSunVis;
   if (d.y > -0.03) {
     float up = smoothstep(-0.02, 0.1, d.y);
     vec2 wd = normalize(uWind + vec2(1e-4)), wp = vec2(-wd.y, wd.x);
@@ -141,16 +144,17 @@ void main() {
     float lit = clamp(0.5 + (c - cs) * 9.0, 0.0, 1.0);
 #endif
     float thick = smoothstep(thr, thr + 0.2, c);
-    vec3 cLit = mix(vec3(1.0, 0.985, 0.96) * (1.0 + 0.12 * uSunVis) + uSunColor * 0.18 * uSunVis, uSunColor * 1.25 + vec3(0.05), lowSun * lowSun * 0.75 * uSunVis);
-    vec3 cShade = mix(vec3(0.5, 0.55, 0.66), vec3(0.4, 0.43, 0.5), uCloudDark);
-    cShade = mix(cShade, cShade * vec3(1.06, 0.98, 0.92), azc * uSunVis * 0.4);
-    cShade = mix(cShade, uZenith * 0.75 + uSunColor * 0.12, lowSun * lowSun * 0.6 * uSunVis);
+    vec3 cLit = mix(vec3(1.0, 0.985, 0.96) * (1.0 + 0.12 * uSunVis) + uSunColor * 0.18 * uSunVis, uSunColor * 1.38 + vec3(0.08, 0.04, 0.02), lowSun * lowSun * 0.85 * uSunVis);
+    vec3 cShade = mix(vec3(0.48, 0.54, 0.66), vec3(0.38, 0.42, 0.50), uCloudDark);
+    cShade = mix(cShade, cShade * vec3(1.10, 0.96, 0.92), azc * uSunVis * 0.45);
+    cShade = mix(cShade, uZenith * 0.62 + uSunColor * 0.24, lowSun * lowSun * 0.65 * uSunVis);
     float L = clamp(lit * 0.85 + 0.22 - thick * 0.55 + (1.0 - thick) * 0.2, 0.0, 1.0);
     vec3 cc = mix(cShade, cLit, L);
-    // we see the flat bases from below: the thick middles are grey, the thin edges bright
-    cc = mix(cc, cShade * 0.92, smoothstep(thr + 0.04, thr + 0.32, c) * (1.0 - lit * 0.6) * 0.55);
-    // silver lining: thin cloud near the sun glows
-    cc += uSunColor * (1.0 - thick) * pow(mup, 5.0) * 1.7 * uSunVis;
+    // we see the flat bases from below: thick middles are cool slate-blue, low-sun undersides catch rose-gold
+    cc = mix(cc, cShade * 0.9, smoothstep(thr + 0.04, thr + 0.32, c) * (1.0 - lit * 0.6) * 0.55);
+    cc += uSunColor * vec3(1.0, 0.84, 0.72) * lowSun * lowSun * (0.35 + 0.65 * azc) * (1.0 - thick * 0.5) * 0.26 * uSunVis;
+    // silver/golden lining: thin cloud near the sun glows
+    cc += uSunColor * (1.0 - thick) * pow(mup, 4.5) * (1.7 + 0.9 * lowSun) * uSunVis;
     // far clouds take on the horizon haze
     cc = mix(cc, hor * 1.02, hazeK * 0.75);
     col = mix(col, cc, dens * up * (1.0 - uOvercast * 0.7));
@@ -266,8 +270,9 @@ void main() {
   water = mix(water, uSand * 0.62, film);
   // light: sun-lit body, darker in the troughs of the rollers
   water *= (0.55 + 0.45 * uSunVis) * (0.95 + 0.25 * clamp(dot(n, uSunDir), 0.0, 1.0));
-  // cloud shadows race across the water on broken days
-  float csh = smoothstep(0.42, 0.62, texture2D(uTN, p * 0.0012 + uShadowDrift).a);
+  // cloud shadows race across the water on broken days (two-octave match with terrain)
+  float cshRaw = texture2D(uTN, p * 0.00105 + uShadowDrift).a * 0.72 + texture2D(uTN, p * 0.0026 + uShadowDrift * 1.18 + 0.31).r * 0.28;
+  float csh = smoothstep(0.45, 0.65, cshRaw);
   // ---- sky reflection with Fresnel ----
   float NdV = max(dot(nR, v), 0.0);
   float fres = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
@@ -275,19 +280,20 @@ void main() {
   vec3 rS = reflect(-v, n); rS.y = abs(rS.y);
   vec2 sxz = normalize(uSunDir.xz + 1e-5);
   float azc = dot(normalize(r.xz + 1e-5), sxz) * 0.5 + 0.5;
-  vec3 hor = mix(uHorizon, uHorizonSun, pow(azc, 3.0) * uSunVis);
+  float lowSunS = 1.0 - smoothstep(0.05, 0.55, uSunDir.y);
+  vec3 hor = mix(uHorizon, uHorizonSun, pow(azc, 2.5) * uSunVis);
   vec3 sky = mix(hor, uZenith, 1.0 - exp(-r.y * 6.0)) * 0.86;
   vec3 col = mix(water, sky, clamp(fres * 0.5 + 0.05 + film * 0.3, 0.0, 1.0));
-  col *= 1.0 - uCloudShadow * csh * 0.6;
-  // ---- sun: tight highlight near, broad glitter path far, sparkles on facets ----
+  col = mix(col, col * vec3(0.68, 0.74, 0.86), uCloudShadow * csh * 0.68);
+  // ---- sun: tight highlight near, broad golden glitter path across the Firth when low ----
   float rs = max(dot(rS, uSunDir), 0.0);
   float rough = smoothstep(40.0, 3500.0, dist);
-  float pw = mix(1400.0, 90.0, rough);
-  float spec = pow(rs, pw) * mix(14.0, 1.6, rough) + pow(rs, 18.0) * 0.12;
+  float pw = mix(1300.0, 72.0, rough);
+  float spec = pow(rs, pw) * mix(14.0, 2.1, rough) + pow(rs, 16.0) * (0.14 + 0.24 * lowSunS);
   vec2 gc = floor(p * 1.7 + wd * t * 1.5);
   float sp = h21(gc + floor(t * 7.0) * 0.137);
-  spec += step(0.94, sp) * pow(rs, 8.0) * 5.0 * (1.0 - smoothstep(150.0, 2200.0, dist));
-  col += uSunColor * spec * uSunVis * (1.0 - csh * uCloudShadow * 1.5);
+  spec += step(0.93, sp) * pow(rs, 7.0) * (5.2 + 3.5 * lowSunS) * (1.0 - smoothstep(150.0, 2600.0, dist));
+  col += uSunColor * spec * uSunVis * (1.0 - csh * uCloudShadow * 1.15);
   // ---- foam: breaking crests and their trailing wake, swash at the waterline ----
   float zoneF = smoothstep(-70.0, -14.0, cd);
   float crest = smoothstep(0.0, 0.04, roll) * (1.0 - smoothstep(0.06, 0.5, roll));
@@ -341,21 +347,52 @@ export function makeSea(sunDir, coastTex, noiseTex) {
   return m;
 }
 
-// Distant hills on several bearings: the Fife coast and the Lomonds across the Firth (north), the Lammermuirs inland
-// (south), a conical law hill to the east and the hills behind the city far to the west. Generic shapes.
+// Distant hills on several bearings: the Fife coast and the Lomonds across the Firth (north), Bass Rock crag (ENE),
+// North Berwick Law (east), the Lammermuirs inland (south), and the Pentlands / Arthur's Seat hills to the west.
+// Includes layered heather/moorland shading, drifting cloud shadows, sunlit flanks, and distant coastal villages.
 const HILL_VERT = /* glsl */`
-attribute float aH;
-varying float vH; varying vec3 vW;
-void main() { vH = aH; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const HILL_FRAG = /* glsl */`
-uniform vec3 uBody, uHaze, uSunCol, uSunDir; uniform float uK, uLit;
-varying float vH; varying vec3 vW;
+attribute float aH; attribute float aSlope;
+varying float vH; varying float vSlope; varying vec3 vW; varying vec3 vL;
 void main() {
-  // hazy at the foot (sea mist), denser colour along the ridge, a faint warm edge on the sun side
-  vec3 c = mix(uHaze, uBody, smoothstep(0.0, 0.9, vH) * uK);
+  vH = aH; vSlope = aSlope; vL = position;
+  vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const HILL_FRAG = /* glsl */`
+uniform vec3 uBody, uHaze, uSunCol, uSunDir; uniform float uK, uLit, uHasVillages, uEveningGlow, uCloudShadow;
+uniform vec2 uShadowDrift;
+varying float vH; varying float vSlope; varying vec3 vW; varying vec3 vL;
+float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  // Subtle moorland heather & sunlit flank shading across the distant slopes
+  float n1 = hn(vec2(vL.x * 0.00055, vH * 3.5));
+  float n2 = hn(vec2(vL.x * 0.0018 + 4.0, vH * 7.0));
+  vec3 moor = mix(uBody, uBody * vec3(1.06, 0.96, 1.08), smoothstep(0.45, 0.78, n1) * smoothstep(0.25, 0.85, vH));
+  // Lower slopes carry muted Scottish farmland / wooded foothill tones
+  vec3 foot = mix(uBody * vec3(0.95, 1.05, 0.92), uBody * vec3(1.12, 1.08, 0.88), smoothstep(0.35, 0.72, n2));
+  vec3 body = mix(foot, moor, smoothstep(0.18, 0.58, vH));
+  // Slope shading toward the sun + drifting cloud shadows over the hills
   vec3 dir = normalize(vW - cameraPosition);
-  float sunSide = pow(max(dot(normalize(dir.xz), normalize(uSunDir.xz)), 0.0), 3.0);
-  c += uSunCol * sunSide * smoothstep(0.6, 1.0, vH) * 0.06 * uLit;
+  float sunSide = pow(max(dot(normalize(dir.xz), normalize(uSunDir.xz)), 0.0), 2.5);
+  float flank = clamp(0.5 + vSlope * 1.4 * sign(uSunDir.x - dir.x), 0.0, 1.0);
+  float cloud = smoothstep(0.42, 0.68, hn(vW.xz * 0.00028 + uShadowDrift * 0.45));
+  body *= (0.86 + 0.24 * flank * uLit) * (1.0 - cloud * uCloudShadow * 0.28);
+  // Hazy sea mist at the foot, denser colour along the ridge, warm rim on the sun side
+  vec3 c = mix(uHaze, body, smoothstep(0.0, 0.88, vH) * uK);
+  c += uSunCol * (sunSide * smoothstep(0.45, 1.0, vH) * 0.1 + flank * smoothstep(0.5, 0.95, vH) * 0.05) * uLit * uK;
+  // Distant coastal Fife & East Lothian villages along the lower shore band
+  if (uHasVillages > 0.5 && vH > 0.02 && vH < 0.26) {
+    float cluster = smoothstep(0.68, 0.84, hn(vec2(vL.x * 0.00062 + 1.9, 2.4)));
+    float houseCell = hh(vec2(floor(vL.x * 0.016), floor(vH * 55.0)));
+    float house = cluster * step(0.76, houseCell) * (1.0 - smoothstep(0.18, 0.26, vH));
+    vec3 harl = mix(vec3(0.93, 0.9, 0.84), vec3(0.76, 0.54, 0.44), step(0.88, houseCell));
+    c = mix(c, mix(uHaze, harl, uK * 0.75), house * 0.55);
+    // Soft warm amber village lights twinkling across the Firth at golden evening
+    float lamp = cluster * step(0.89, hh(vec2(floor(vL.x * 0.022) + 7.0, floor(vH * 70.0)))) * (1.0 - smoothstep(0.16, 0.24, vH));
+    c += vec3(1.0, 0.78, 0.42) * lamp * uEveningGlow * 0.75 * uK;
+  }
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -365,8 +402,8 @@ export function makeFarCoast() {
   const group = new THREE.Group();
   const layers = [];
   // bearing: radians clockwise from north. dist: metres. k: how much body colour survives the haze (0..1)
-  const mk = ({ bearing, dist, span, hmax, seed, segs = 240, peaks = [], k, rough = 1, cliff = 0 }) => {
-    const pos = [], idx = [], hh = [];
+  const mk = ({ bearing, dist, span, hmax, seed, segs = 240, peaks = [], k, rough = 1, cliff = 0, villages = false }) => {
+    const pos = [], idx = [], hh = [], slopes = [], hs = [];
     for (let i = 0; i <= segs; i++) {
       const x = -span / 2 + (span * i) / segs;
       const env = Math.max(0, 1 - Math.pow(Math.abs(x) / (span * 0.5), 4));
@@ -377,18 +414,32 @@ export function makeFarCoast() {
         if (u < 1) h = Math.max(h, pk.h * (pk.cone ? (1 - u) ** 1.25 : (1 - u * u) ** 1.6) + h * 0.3 * u);
       }
       h = Math.max(h, 8) + cliff * env;
+      hs.push(h);
+    }
+    const dx = span / segs;
+    for (let i = 0; i <= segs; i++) {
+      const x = -span / 2 + (span * i) / segs;
+      const h = hs[i];
+      const sl = (hs[Math.min(segs, i + 1)] - hs[Math.max(0, i - 1)]) / (2 * dx) * 6;
       const z = -dist - 900 * fbm2(x / 9000, seed + 3, 2);
       pos.push(x, -40, z, x, h, z);
       hh.push(0, 1);
+      slopes.push(sl, sl);
       if (i < segs) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('aH', new THREE.Float32BufferAttribute(hh, 1));
+    g.setAttribute('aSlope', new THREE.Float32BufferAttribute(slopes, 1));
     g.setIndex(idx);
     const mat = new THREE.ShaderMaterial({
       vertexShader: HILL_VERT, fragmentShader: HILL_FRAG, depthWrite: true, side: THREE.DoubleSide,
-      uniforms: { uBody: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uK: { value: k }, uLit: { value: 1 } },
+      uniforms: {
+        uBody: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
+        uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uK: { value: k }, uLit: { value: 1 },
+        uHasVillages: { value: villages ? 1 : 0 }, uEveningGlow: { value: 0 },
+        uCloudShadow: { value: 0.35 }, uShadowDrift: { value: new THREE.Vector2() },
+      },
     });
     const m = new THREE.Mesh(g, mat);
     m.rotation.y = -bearing;
@@ -398,17 +449,19 @@ export function makeFarCoast() {
     group.add(m);
     return m;
   };
-  // north, back to front: the Lomonds, the Fife coast with a law-like cone, a low nearer shore
-  mk({ bearing: -0.15, dist: 17500, span: 70000, hmax: 520, seed: 4.2, segs: 220, k: 0.35, peaks: [{ x: -9000, h: 520, w: 3600 }, { x: -5200, h: 470, w: 3000 }] });
-  mk({ bearing: -0.05, dist: 14500, span: 58000, hmax: 260, seed: 1.3, segs: 260, k: 0.5, peaks: [{ x: 2500, h: 330, w: 1500, cone: true }] });
-  mk({ bearing: 0.05, dist: 12500, span: 26000, hmax: 90, seed: 7.1, segs: 200, k: 0.62, cliff: 10 });
-  // south: the Lammermuirs, a long smooth moorland ridge, and nearer rolling farmland ridges
-  mk({ bearing: Math.PI + 0.1, dist: 16500, span: 52000, hmax: 520, seed: 2.7, segs: 200, k: 0.42, rough: 0.4 });
-  mk({ bearing: Math.PI - 0.25, dist: 9000, span: 26000, hmax: 160, seed: 5.5, segs: 180, k: 0.55, rough: 0.6, peaks: [{ x: 3000, h: 190, w: 1800 }] });
-  // east: a conical law hill rising out of farmland
-  mk({ bearing: Math.PI / 2 + 0.05, dist: 8000, span: 14000, hmax: 50, seed: 8.8, segs: 160, k: 0.62, peaks: [{ x: 300, h: 190, w: 1150, cone: true }] });
-  // west / south-west: the hills behind the city, far and pale
-  mk({ bearing: -Math.PI / 2 - 0.35, dist: 16000, span: 30000, hmax: 160, seed: 9.9, segs: 180, k: 0.3, peaks: [{ x: -1500, h: 260, w: 1600 }, { x: 5200, h: 420, w: 5000 }] });
+  // north, back to front: the Lomonds, the Fife coast with Largo Law, a nearer coastal headland with Fife fishing villages
+  mk({ bearing: -0.15, dist: 17500, span: 70000, hmax: 540, seed: 4.2, segs: 220, k: 0.36, peaks: [{ x: -9000, h: 530, w: 3600 }, { x: -5200, h: 480, w: 3000 }] });
+  mk({ bearing: -0.05, dist: 14500, span: 58000, hmax: 270, seed: 1.3, segs: 260, k: 0.52, peaks: [{ x: 2500, h: 340, w: 1500, cone: true }] });
+  mk({ bearing: 0.05, dist: 12200, span: 30000, hmax: 95, seed: 7.1, segs: 220, k: 0.65, cliff: 10, villages: true });
+  // east-northeast: Bass Rock granite island crag out in the Firth
+  mk({ bearing: 0.62, dist: 11200, span: 3400, hmax: 22, seed: 3.3, segs: 80, k: 0.7, rough: 1.2, peaks: [{ x: 0, h: 118, w: 420 }] });
+  // south: the Lammermuirs, a long smooth moorland ridge, and nearer rolling East Lothian farmland hills with hamlets
+  mk({ bearing: Math.PI + 0.1, dist: 16500, span: 54000, hmax: 530, seed: 2.7, segs: 200, k: 0.44, rough: 0.4 });
+  mk({ bearing: Math.PI - 0.25, dist: 8800, span: 28000, hmax: 165, seed: 5.5, segs: 180, k: 0.58, rough: 0.6, villages: true, peaks: [{ x: 3000, h: 195, w: 1800 }, { x: -4600, h: 150, w: 2200 }] });
+  // east: North Berwick Law volcanic cone rising out of coastal farmland
+  mk({ bearing: Math.PI / 2 + 0.05, dist: 7800, span: 16000, hmax: 55, seed: 8.8, segs: 160, k: 0.65, villages: true, peaks: [{ x: 300, h: 198, w: 1120, cone: true }] });
+  // west / south-west: Arthur's Seat & the Pentlands behind Edinburgh
+  mk({ bearing: -Math.PI / 2 - 0.32, dist: 15800, span: 34000, hmax: 175, seed: 9.9, segs: 180, k: 0.34, villages: true, peaks: [{ x: -1500, h: 270, w: 1600 }, { x: 5200, h: 440, w: 5200 }, { x: -7200, h: 210, w: 2400 }] });
   group.name = 'farCoast';
   group.userData.layers = layers;
   return group;
@@ -453,10 +506,10 @@ export function createAtmosphere(root, scene, { quality = 'medium', coastTex = n
       C.fog.copy(W.fog).multiply(T.fogTint);
       C.haze.copy(W.haze).multiply(T.fogTint);
       C.hemiS.copy(W.hemiSky).multiply(T.skyTint);
-      // clouds drift with the wind
-      const cs = (0.5 + speed * 0.25) * W.cloudSpeed * 0.0035 * dt;
+      // clouds and cloud shadows drift smoothly with the wind across the links and Firth
+      const cs = (0.55 + speed * 0.28) * W.cloudSpeed * 0.0042 * dt;
       drift.x += wx * cs; drift.y += wz * cs;
-      shDrift.x -= wx * cs * 0.9; shDrift.y -= wz * cs * 0.9;
+      shDrift.x -= wx * cs * 2.4; shDrift.y -= wz * cs * 2.4;
       const su = sky.material.uniforms;
       su.uTime.value = time; su.uDrift.value.copy(drift); su.uWind.value.set(wx, wz);
       su.uZenith.value.copy(C.zen); su.uHorizon.value.copy(C.hor); su.uHorizonSun.value.copy(C.horS); su.uCloud.value = W.cloud;
@@ -479,6 +532,9 @@ export function createAtmosphere(root, scene, { quality = 'medium', coastTex = n
           u.uBody.value.copy(C.body); u.uHaze.value.copy(C.hor).lerp(C.fog, 0.5);
           u.uK.value = m.userData.k * (1 - W.overcast * 0.45) * (0.75 + 0.25 * T.hazeMul);
           u.uSunCol.value.copy(C.sun); u.uSunDir.value.copy(lights.sunDir); u.uLit.value = W.sunVis;
+          if (u.uEveningGlow) u.uEveningGlow.value = (T.eveningGlow || 0) * (1 - W.overcast * 0.5);
+          if (u.uCloudShadow) u.uCloudShadow.value = W.cloudShadow;
+          if (u.uShadowDrift) u.uShadowDrift.value.copy(shDrift);
         }
       }
       if (sea) {
@@ -497,7 +553,9 @@ export function createAtmosphere(root, scene, { quality = 'medium', coastTex = n
         tu.uHazeAmt.value = W.hazeAmt * T.hazeMul; tu.uSkyCol.value.copy(C.hor).lerp(C.zen, 0.3);
         if (tu.uShadowTint) tu.uShadowTint.value.copy(W.shadowTint);
         if (tu.uAOAmt) tu.uAOAmt.value = W.ao;
-        if (tu.uDew) tu.uDew.value = T.dew * (1 - W.overcast);
+        if (tu.uDew) tu.uDew.value = T.dew * (1 - W.overcast * 0.85);
+        if (tu.uMorningMist) tu.uMorningMist.value = (T.mist || 0) * (1 - W.overcast * 0.6);
+        if (tu.uRimBoost) tu.uRimBoost.value = T.rimBoost || 1;
       }
       if (camera) {
         const cp = camera.position;

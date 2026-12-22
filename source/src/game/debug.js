@@ -14,6 +14,9 @@ export function installDebug(app, depSources) {
     app, deps: depSources, api: deps, three: THREE, get summary() { return app.depSummary; },
     get state() { return app.session ? app.session.debugState() : { state: 'menu' }; },
     autoShot: (o) => app.session?.autoShot(o) ?? false,
+    clearance: () => app.session?.getSwingClearance?.() ?? null,
+    gaugeRect: () => app.session?.swing?.gaugeRect ?? null,
+    ballPos: () => { const b = app.session?.shot?.ball || app.session?.ballPos; return b ? { x: b.x, y: b.y, z: b.z } : null; },
     setNoRender: (v) => { app.noRender = !!v; },
     setTimeScale: (n) => { if (app.session) app.session.timeScale = n; },
     skip() {

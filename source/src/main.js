@@ -10,19 +10,29 @@ import { COURSES, getCourse } from './courses/index.js';
 import { MODES } from './game/round.js';
 import { installDebug } from './game/debug.js';
 import { artUrl } from './ui/art-slots.js';
+import { applyTheme } from './ui/themes.js';
 import { runTutorial, tutorialDone } from './game/tutorial.js';
 
 const root = document.getElementById('app');
 const gameRoot = document.getElementById('game');
 const screens = createScreens(root);
 const settings = loadSettings();
+applyTheme(settings.theme);
 
 const app = {
   root, gameRoot, screens, settings, session: null, engine: null, course: COURSES[0],
   onSettingsChange(s, key) {
     saveSettings(s);
+    if (key === 'theme') applyTheme(s.theme);
     if (key === 'sound') { try { deps.audio.setMuted(!s.sound); } catch { /* */ } }
-    if (key === 'leftHanded') app.session?.hud?.setLeftHanded(s.leftHanded);
+    if (key === 'leftHanded') {
+      app.session?.hud?.setLeftHanded(s.leftHanded);
+      app.session?.applyCamera?.();
+    }
+    if (key === 'swingStyle' && app.session) {
+      app.session.swing?.reset();
+      if (app.session.state === 'aim') app.session.hud?.hint(s.swingStyle === 'meter' ? 'Drag sideways to aim' : 'Pull down, flick up · drag sideways to aim');
+    }
   },
   async startRound(cfg, snapshot = null) {
     app.course = getCourse(cfg.courseId);

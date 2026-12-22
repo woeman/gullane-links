@@ -6,7 +6,7 @@ import { makeSurfaceTexture, makeNoiseTexture, makeCoastTexture, makeTerrainUnif
 import { createAtmosphere } from './environment.js';
 import { makeOobStakes } from './stakes.js';
 import { createPost } from './post.js';
-import { makeRocks, makeIslet, makeGulls } from './scenery.js';
+import { makeRocks, makeIslet, makeGulls, makeSeaTraffic, makeDuneHummocks, makeDistantPeople } from './scenery.js';
 import { makeFlag, makeHoleFurniture, makeGorse, makeTufts, makeNearTufts, makeBuildings } from './props.js';
 import { createMiniMap } from './minimap.js';
 import { clamp, smoothstep } from './noise.js';
@@ -98,10 +98,13 @@ export async function assembleWorld(def, scene, opts = {}) {
   const nearTufts = def.nearGrass === false ? null : makeNearTufts(data, quality, tufts ? tufts.userData.mat : null, sway); if (nearTufts) root.add(nearTufts.mesh);
   const rocks = def.rocks === false ? null : makeRocks(data, def.coastSD, quality); if (rocks) root.add(rocks);
   const stakes = def.oobStakes === false ? null : makeOobStakes(data); if (stakes) root.add(stakes);
-  if (def.env && def.env.islet) root.add(makeIslet(def.env.islet.e, -def.env.islet.n));
+  const islet = (def.env && def.env.islet) ? makeIslet(def.env.islet.e, -def.env.islet.n) : null; if (islet) root.add(islet);
+  const seaTraffic = (def.sea !== false && def.coastSD) ? makeSeaTraffic(def.env, def.coastSD, quality) : null; if (seaTraffic) root.add(seaTraffic.group);
+  const duneHummocks = (def.rocks !== false && def.coastSD) ? makeDuneHummocks(data, def.coastSD, quality) : null; if (duneHummocks) root.add(duneHummocks);
   const post = createPost(quality);
   const gulls = def.gulls === false ? null : makeGulls(quality); if (gulls) root.add(gulls.mesh);
-  if (def.buildings !== false && def.env) { const b = makeBuildings(def.env, data.heightAt, data, quality); if (b) root.add(b); }
+  const buildings = (def.buildings !== false && def.env) ? makeBuildings(def.env, data.heightAt, data, quality) : null; if (buildings) root.add(buildings);
+  const people = (def.buildings !== false && holes.length > 1) ? makeDistantPeople(data, holes, def.coastSD, def.env, quality) : null; if (people) root.add(people.group);
   const extra = def.extraProps ? def.extraProps(root, data, holes, flag.uniforms) : null;
   progress(0.97);
 
@@ -155,6 +158,7 @@ export async function assembleWorld(def, scene, opts = {}) {
       flag.cup.position.set(p.x, p.y + 0.006, p.z);
       data.normalAt(p.x, p.z, tmpN);
       flag.cup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tmpN);
+      if (people) people.setActiveHole(activeHole);
     },
     get activeHole() { return activeHole; },
     get activeHoleIndex() { return activeHole; },
@@ -202,7 +206,12 @@ export async function assembleWorld(def, scene, opts = {}) {
       const dir = wind ? wind.dir || 0 : 0, speed = wind ? wind.speed || 0 : 3;
       const wx = Math.sin(dir), wz = -Math.cos(dir);
       atm.update(dt, time, wx, wz, speed, camera, uniforms, data.heightAt);
-      const W = fx.cur;
+      const W = fx.cur, T = fx.tcur;
+      const evGlow = (T.eveningGlow || 0) * (1 - W.overcast * 0.45);
+      if (buildings?.userData?.uniforms?.uEveningGlow) buildings.userData.uniforms.uEveningGlow.value = evGlow;
+      if (islet?.userData?.update) islet.userData.update(time, evGlow);
+      if (seaTraffic) seaTraffic.update(time, wx, wz, speed * W.windMul);
+      if (people) people.update(time);
       flag.uniforms.uTime.value = time;
       flag.uniforms.uWave.value = clamp((speed / 10) * W.windMul, 0.12, 1);
       flag.group.rotation.y = Math.PI / 2 - dir;

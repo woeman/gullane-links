@@ -14,8 +14,8 @@ export function createCameraRig(camera, getWorld) {
   const rig = {
     get mode() { return mode; },
     snap() { pos.copy(wantPos); look.copy(wantLook); },
-    behind({ ball, yaw, putting = false, aimPoint }, snap = false) {
-      mode = 'behind'; params = { ball: ball.clone(), yaw, putting, aimPoint: aimPoint?.clone() }; stiffness = 4; compute(0); if (snap) rig.snap();
+    behind({ ball, yaw, putting = false, aimPoint, leftHanded = false }, snap = false) {
+      mode = 'behind'; params = { ball: ball.clone(), yaw, putting, aimPoint: aimPoint?.clone(), leftHanded: !!leftHanded }; stiffness = 4; compute(0); if (snap) rig.snap();
     },
     setAimPoint(p) { if (mode === 'behind' && p) params.aimPoint = p.clone(); },
     overhead({ ball, target, yaw }, snap = false) {
@@ -29,7 +29,7 @@ export function createCameraRig(camera, getWorld) {
         const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
         const len = curve.getLength(); const dur = Math.min(10, Math.max(5.5, len / 55));
         // where the flight ends: the golfer view on the tee (the session's own behind() then takes over seamlessly)
-        mode = 'behind'; params = { ball: (end?.ball || pts[0]).clone(), yaw: end?.yaw ?? teeYaw, putting: false, aimPoint: null }; compute(0);
+        mode = 'behind'; params = { ball: (end?.ball || pts[0]).clone(), yaw: end?.yaw ?? teeYaw, putting: false, aimPoint: null, leftHanded: !!end?.leftHanded }; compute(0);
         const endPos = wantPos.clone(), endLook = wantLook.clone();
         flySide = -flySide; // alternate the drift side hole to hole
         fly = { curve, len, dur, t: 0, resolve, teeYaw, endPos, endLook, side: flySide, holdPos: new THREE.Vector3(), holdLook: new THREE.Vector3(), outPos: new THREE.Vector3(), outLook: new THREE.Vector3(), minH: 6 }; mode = 'flyover';
@@ -75,21 +75,28 @@ export function createCameraRig(camera, getWorld) {
   function compute(dt, ballPos) {
     const w = getWorld();
     if (mode === 'behind') {
-      const { ball, yaw, putting } = params; const d = dirOf(yaw);
-      // full shots: eye-level camera a little further back, so less flat tee and more sky, dunes and sea
-      const back = putting ? 3.2 : 6, up = putting ? 1.25 : 1.65;
-      wantPos.copy(ball).addScaledVector(d, -back); wantPos.y = Math.max(ball.y, w ? w.heightAt(wantPos.x, wantPos.z) : 0) + up;
+      const { ball, yaw, putting, leftHanded } = params; const d = dirOf(yaw);
+      const right = _r.set(Math.cos(yaw), 0, Math.sin(yaw));
+      const narrow = camera.aspect < 0.85;
+      // full shots: eye-level camera slightly further back on narrow phones so golfer, ball and club head stay well clear of the side panel
+      const back = putting ? (narrow ? 3.85 : 3.2) : (narrow ? 6.45 : 6.0);
+      const up = putting ? 1.25 : 1.65;
+      // Lateral framing shift toward the side-panel edge moves golfer, club head and ball into the clear open stage.
+      const sideSign = leftHanded ? -1 : 1;
+      const lat = (putting ? (narrow ? 0.16 : 0.12) : (narrow ? 0.36 : 0.22)) * sideSign;
+      wantPos.copy(ball).addScaledVector(d, -back).addScaledVector(right, lat);
+      wantPos.y = Math.max(ball.y, w ? w.heightAt(wantPos.x, wantPos.z) : 0) + up;
       const half = (camera.fov * Math.PI) / 360; const ahead = putting ? 6 : 40;
-      // full shots: pitch so the horizon sits ~40% from the top (45% on portrait phones); putts look down at the line
-      let pitch = putting ? (camera.aspect < 1 ? 9 : 5) * Math.PI / 180 : Math.atan((0.5 - (camera.aspect < 1 ? 0.45 : 0.4)) * 2 * Math.tan(half));
+      // full shots: pitch so the horizon sits ~40% from the top (44% on portrait phones); putts look down at the line
+      let pitch = putting ? (camera.aspect < 1 ? 9 : 5) * Math.PI / 180 : Math.atan((0.5 - (camera.aspect < 1 ? 0.44 : 0.4)) * 2 * Math.tan(half));
       // when the ground drops away (hilltop tees), raise the camera and pitch down toward the landing area
       const ap = params.aimPoint;
       if (!putting && ap) { const hd = Math.hypot(ap.x - wantPos.x, ap.z - wantPos.z); const drop = wantPos.y - ap.y;
         if (hd > 20 && drop > 0) { wantPos.y += Math.min(1.5, drop * 0.03); pitch = Math.max(pitch, Math.atan2(wantPos.y - ap.y, hd) * 0.85); } }
-      // never let the ball drop below ~45% of the lower half of the view (it would hide behind the HUD)
-      // putts: same rule but tighter, so the ball stays clear of the swing hint, the info panel and the golfer's legs
-      { const ballAng = Math.atan2(wantPos.y - ball.y, back); pitch = Math.max(pitch, ballAng - (putting ? 0.3 : 0.45) * half); }
-      wantLook.copy(ball).addScaledVector(d, ahead); wantLook.y = wantPos.y - Math.tan(pitch) * (ahead + back);
+      // never let the ball drop into the lower HUD hint strip
+      { const ballAng = Math.atan2(wantPos.y - ball.y, back); pitch = Math.max(pitch, ballAng - (putting ? 0.28 : 0.40) * half); }
+      wantLook.copy(ball).addScaledVector(d, ahead).addScaledVector(right, lat);
+      wantLook.y = wantPos.y - Math.tan(pitch) * (ahead + back);
     } else if (mode === 'overhead') {
       const { ball, target, yaw } = params; const mid = ball.clone().lerp(target, 0.5);
       const dist = Math.hypot(target.x - ball.x, target.z - ball.z); const hgt = Math.max(30, dist * 1.05);

@@ -138,7 +138,7 @@ export function makeTerrainUniforms(surfTex, inner, noiseTex, coastTex) {
     uHaze: { value: new THREE.Color('#a9c1d8') }, uHazeAmt: { value: 0.5 }, uDetail: { value: 1 },
     uGround: { value: new THREE.Vector4(1, 1, 1, 1) },
     uAO: { value: null }, uAORect: { value: new THREE.Vector4(0, 0, 0, 0) }, uHasAO: { value: 0 }, uAOAmt: { value: 1 },
-    uShadowTint: { value: new THREE.Color('#5d6e9a') }, uDew: { value: 0 },
+    uShadowTint: { value: new THREE.Color('#5d6e9a') }, uDew: { value: 0 }, uMorningMist: { value: 0 }, uRimBoost: { value: 1 },
     cGreen: { value: c(PALETTE.green) }, cFringe: { value: c(PALETTE.fringe) }, cFair: { value: c(PALETTE.fair) }, cSemi: { value: c(PALETTE.semi) },
     cRough: { value: c(PALETTE.rough) }, cRough2: { value: c(PALETTE.rough2) }, cDeep: { value: c(PALETTE.deep) }, cDune: { value: c(PALETTE.dune) },
     cGorse: { value: c(PALETTE.gorse) }, cSand: { value: c(PALETTE.sand) }, cBeach: { value: c(PALETTE.beach) }, cWet: { value: c(PALETTE.wet) },
@@ -155,8 +155,8 @@ uniform vec3 cGreen, cFringe, cFair, cSemi, cRough, cRough2, cDeep, cDune, cGors
 varying vec3 vWPos; varying vec3 vWNrm;
 float gMow, gSand, gWild, gBeach, gCamD, gCd, gStripeLean; vec2 gDir; float gSheen; float gTurf = 0.0; vec3 gN = vec3(0.0, 1.0, 0.0);
 uniform vec4 uGround;
-uniform sampler2D uAO; uniform vec4 uAORect; uniform float uHasAO, uAOAmt, uDew; uniform vec3 uShadowTint;
-float gWet = 0.0, gGreen = 0.0, gMownA = 0.0, gCav = 0.0;
+uniform sampler2D uAO; uniform vec4 uAORect; uniform float uHasAO, uAOAmt, uDew, uMorningMist, uRimBoost; uniform vec3 uShadowTint;
+float gWet = 0.0, gGreen = 0.0, gMownA = 0.0, gCav = 0.0, gCloudSh = 0.0;
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 terrainColor() {
   vec2 p = vWPos.xz;
@@ -350,9 +350,9 @@ vec3 terrainColor() {
   col = mix(col, sandCol, sandW);
   // steep non-sand slopes: exposed sandy dune faces
   col = mix(col, cDune * (0.9 + 0.15 * n2.g), (1.0 - smoothstep(0.55, 0.8, vWNrm.y)) * (1.0 - sandW) * 0.45);
-  // drifting cloud shadows
-  float csh = smoothstep(0.42, 0.62, texture2D(uNoise, p * 0.0012 + uShadowDrift).a);
-  col *= 1.0 - uCloudShadow * csh;
+  // drifting cloud shadows: billowy two-octave banks evaluated here and applied to direct sun light (keeping shadows cool blue-violet)
+  float cshRaw = texture2D(uNoise, p * 0.00105 + uShadowDrift).a * 0.72 + texture2D(uNoise, p * 0.0026 + uShadowDrift * 1.18 + 0.31).r * 0.28;
+  gCloudSh = smoothstep(0.45, 0.65, cshRaw);
   // gentle large-scale tonal variation so big areas never read flat
   col *= 0.9 + 0.2 * n0.r;
   // moisture and exposure: hollows stay greener and lusher, crests and ridges bleach to straw
@@ -440,12 +440,13 @@ export function makeTerrainMaterial(uniforms, { offset = false } = {}) {
           float hollow = clamp(cav, 0.0, 1.0), crest = clamp(-cav, 0.0, 1.0);
           float sandK = smoothstep(0.42, 0.58, gSand);
           float occ = 1.0 - smoothstep(0.0, 0.8, hollow) * mix(0.62, 0.3, sandK) * uAOAmt;
-          // cool, blue-violet shadow side: tint the sky fill, keep its brightness
+          // cool, blue-violet shadow side: tint the sky fill, keep its brightness (and deepen tint under drifting cloud shadows)
+          float cloudMask = clamp(uCloudShadow * gCloudSh, 0.0, 0.85);
           vec3 tintN = uShadowTint / max(dot(uShadowTint, vec3(0.3333)), 1e-3);
-          vec3 indirect = reflectedLight.indirectDiffuse * occ * mix(vec3(1.0), tintN, (0.32 + 0.25 * hollow) * (1.0 - sandK * 0.6));
+          vec3 indirect = reflectedLight.indirectDiffuse * occ * mix(vec3(1.0), tintN, (0.34 + 0.26 * hollow + 0.28 * cloudMask) * (1.0 - sandK * 0.55));
           // warm bounce off sunlit sand into bunker shadows
-          indirect += diffuseColor.rgb * uSunCol * sandK * 0.07;
-          vec3 direct = reflectedLight.directDiffuse * mix(1.0, occ, 0.45);
+          indirect += diffuseColor.rgb * uSunCol * sandK * 0.07 * (1.0 - cloudMask * 0.7);
+          vec3 direct = reflectedLight.directDiffuse * mix(1.0, occ, 0.45) * (1.0 - cloudMask * 0.86);
           // shadow sides of humps fall off harder than Lambert alone (reads the relief under a low sun)
           float sk = clamp(length(uSunCol) * 0.7, 0.0, 1.0);
           float ndl = dot(gN, uSunDirW);
@@ -453,14 +454,23 @@ export function makeTerrainMaterial(uniforms, { offset = false } = {}) {
           outgoingLight = direct + indirect + totalEmissiveRadiance;
           // crests catch a little more sky and wind-bleach
           outgoingLight *= 1.0 + crest * 0.12;
-          // back-lit grass glows when looking towards a low sun
-          float bl = pow(max(dot(-Vw, uSunDirW), 0.0), 3.0) * gSheen;
-          outgoingLight += uSunCol * diffuseColor.rgb * bl * 0.6 * (0.6 + 0.4 * occ);
-          // wet sand mirrors the sun; morning dew glints on mown grass
+          // back-lit grass glows when looking towards a low sun (stronger in golden evening and crisp morning)
+          float bl = pow(max(dot(-Vw, uSunDirW), 0.0), 2.8) * gSheen * (1.0 - cloudMask * 0.8);
+          outgoingLight += uSunCol * diffuseColor.rgb * bl * 0.62 * uRimBoost * (0.6 + 0.4 * occ);
+          // wet sand mirrors the sun; morning dew glints silvery across mown grass and fescue
           vec3 Rw = reflect(-Vw, gN);
           float rs = max(dot(Rw, uSunDirW), 0.0);
-          outgoingLight += uSunCol * (pow(rs, 90.0) * 2.2 + pow(rs, 12.0) * 0.08) * gWet;
-          outgoingLight += uSunCol * pow(rs, 24.0) * 0.12 * uDew * gMownA * (1.0 - smoothstep(20.0, 140.0, gCamD));
+          outgoingLight += uSunCol * (pow(rs, 90.0) * 2.2 + pow(rs, 12.0) * 0.08) * gWet * (1.0 - cloudMask * 0.7);
+          float dewFade = 1.0 - smoothstep(18.0, 165.0, gCamD);
+          float dewSheen = (pow(rs, 20.0) * 0.18 + pow(max(dot(-Vw, uSunDirW), 0.0), 4.0) * 0.08) * uDew * (gMownA + gSheen * 0.35) * dewFade * (1.0 - cloudMask * 0.7);
+          outgoingLight += mix(uSunCol, vec3(0.92, 0.96, 1.0), 0.4) * dewSheen;
+          // soft low-lying morning mist pooling in hollows and along the Firth shore
+          if (uMorningMist > 0.01) {
+            float lowPool = smoothstep(26.0, 3.0, vWPos.y) * (0.45 + 0.55 * hollow);
+            float distM = smoothstep(65.0, 520.0, gCamD);
+            float mistK = lowPool * distM * uMorningMist * 0.42;
+            outgoingLight = mix(outgoingLight, mix(uHaze, vec3(0.92, 0.96, 1.0), 0.35), mistK);
+          }
           // aerial perspective: distance turns blue and pale before the fog takes over
           float ha = (1.0 - exp(-gCamD / 1500.0)) * uHazeAmt;
           outgoingLight = mix(outgoingLight, uHaze, ha);
