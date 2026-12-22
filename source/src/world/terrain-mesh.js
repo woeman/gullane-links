@@ -53,6 +53,7 @@ export function makeNoiseTexture(size = 256) {
   const tex = new THREE.DataTexture(px, size, size, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -158,6 +159,12 @@ uniform vec4 uGround;
 uniform sampler2D uAO; uniform vec4 uAORect; uniform float uHasAO, uAOAmt, uDew, uMorningMist, uRimBoost; uniform vec3 uShadowTint;
 float gWet = 0.0, gGreen = 0.0, gMownA = 0.0, gCav = 0.0, gCloudSh = 0.0;
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
+             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 vec3 terrainColor() {
   vec2 p = vWPos.xz;
   vec3 V = normalize(cameraPosition - vWPos);
@@ -286,38 +293,56 @@ vec3 terrainColor() {
   float gs = smoothstep(0.25 - gw, 0.25 + gw, abs(fract(lat / 5.0) - 0.5)) * 2.0 - 1.0;
   vec3 gcol = cGreen * (0.96 + 0.07 * gs * (0.3 + 0.7 * lean)) * (0.96 + 0.06 * n2.g) * (1.0 + near * (n5 - 0.5) * 0.05);
   col = mix(col, gcol, greenW);
-  // ---- close-range turf (0-45 m): blade grain at three scales, hue jitter, clover, hollows ----
+  // ---- close-range turf (0-45 m): fine continuous anisotropic grass blades, hue variation, hollows ----
   {
     float mownAll = smoothstep(0.36, 0.5, mow) * (1.0 - smoothstep(0.42, 0.58, sand));
     float nearT = (1.0 - smoothstep(5.0, 48.0, camD)) * mownAll * uDetail;
     vec2 perp = vec2(-dir.y, dir.x);
     vec2 ap = vec2(dot(p, dir), dot(p, perp));
-    float gsc = mix(1.0, 1.8, greenW);                       // greens: finer grain
-    float g1 = texture2D(uNoise, ap * vec2(1.1, 2.6) * gsc).r;    // streaky blades along the cut
-    float g2 = texture2D(uNoise, p * 0.9 * gsc + 0.31).g;        // speckle
+    float gsc = mix(1.0, 1.65, greenW);                       // greens: finer putting turf
+    float g1 = texture2D(uNoise, ap * vec2(1.1, 2.6) * gsc).r;    // streaky cut lines
+    float g2 = texture2D(uNoise, p * 0.9 * gsc + 0.31).g;        // mid-scale turf tufts
     float g3 = texture2D(uNoise, p * 0.17 + 0.73).r;              // clumps, ~20 cm
     float g4 = texture2D(uNoise, p * 0.045 + 0.19).a;             // patches, a few metres
-    float grain = (g1 - 0.5) * 0.4 + (g2 - 0.5) * 0.5 + (g3 - 0.5) * 0.5;
-    float amp = mix(0.5, 0.2, greenW);
+    float grain = (g1 - 0.5) * 0.32 + (g2 - 0.5) * 0.38 + (g3 - 0.5) * 0.42;
+    float amp = mix(0.42, 0.18, greenW);
     col *= 1.0 + nearT * grain * amp;
-    // crisp blade speckle (2-3 cm cells), faded out before it can alias
-    vec2 bc = ap * vec2(28.0, 55.0) * gsc;
-    float fw = max(fwidth(bc.x), fwidth(bc.y));
-    float bk = (1.0 - smoothstep(0.35, 0.9, fw)) * nearT;
-    float hb = hash12(floor(bc));
-    col *= 1.0 + bk * (hb - 0.5) * mix(0.42, 0.18, greenW);
-    col = mix(col, col * vec3(1.12, 1.06, 0.8), bk * step(0.9, hb) * 0.6);
+    // Continuous, resolution-independent fine grass blades (zero blocky pixel cells; fades smoothly with fwidth)
+    float nearClose = (1.0 - smoothstep(3.5, 22.0, camD)) * uDetail;
+    float grassMask = (1.0 - smoothstep(0.42, 0.58, sand)) * (1.0 - wGorse);
+    if (nearClose * grassMask > 0.005) {
+      vec2 rp = vec2(ap.x * 0.788 - ap.y * 0.616, ap.x * 0.616 + ap.y * 0.788);
+      vec2 bc1 = ap * vec2(34.0, 128.0) * gsc;
+      vec2 bc2 = rp * vec2(54.0, 152.0) * gsc;
+      float fw1 = max(fwidth(bc1.x), fwidth(bc1.y));
+      float bk1 = (1.0 - smoothstep(0.45, 1.45, fw1)) * nearClose * grassMask;
+      float b1 = vnoise(bc1);
+      float b2 = vnoise(bc2);
+      // Extra ultra-fine blade micro-filaments right near the tee/ball (0-10 m)
+      vec2 bc3 = ap * vec2(92.0, 240.0) * gsc;
+      float fw3 = max(fwidth(bc3.x), fwidth(bc3.y));
+      float bk3 = (1.0 - smoothstep(0.50, 1.50, fw3)) * (1.0 - smoothstep(2.0, 11.0, camD)) * grassMask * uDetail;
+      float b3 = bk3 > 0.01 ? vnoise(bc3) : 0.5;
+      float blade = b1 * 0.50 + b2 * 0.34 + b3 * 0.16;
+      float bladeAmp = mix(0.44, mix(0.32, 0.16, greenW), mownAll);
+      col *= 1.0 + bk1 * (blade - 0.5) * bladeAmp;
+      // Subtle sunlit golden-green blade tips & cool shaded root pockets between fine blades
+      float tip = smoothstep(0.66, 0.86, b1 * 0.58 + b2 * 0.42);
+      float rootSh = smoothstep(0.34, 0.14, b1 * 0.55 + b2 * 0.45);
+      col = mix(col, col * vec3(1.13, 1.09, 0.84), bk1 * tip * mix(0.42, 0.22, greenW));
+      col *= 1.0 - bk1 * rootSh * mix(0.16, 0.08, greenW);
+    }
     // hue jitter: straw-tipped blades vs lush blue-green leaf
-    col = mix(col, col * vec3(1.07, 1.03, 0.82), nearT * smoothstep(0.5, 0.85, g2 * 0.5 + g3 * 0.5) * 0.55 * (1.0 - greenW * 0.6));
+    col = mix(col, col * vec3(1.07, 1.03, 0.82), nearT * smoothstep(0.5, 0.85, g2 * 0.5 + g3 * 0.5) * 0.52 * (1.0 - greenW * 0.6));
     col = mix(col, col * vec3(0.82, 0.97, 0.9), nearT * smoothstep(0.62, 0.8, g4) * 0.35 * (1.0 - greenW));   // clover / lusher patches
     // faint shadowed micro-hollows
-    col *= 1.0 - nearT * smoothstep(0.38, 0.12, g3) * 0.14;
+    col *= 1.0 - nearT * smoothstep(0.38, 0.12, g3) * 0.13;
     // anisotropic sheen: blades catch the light when looking along the cut
     float al = abs(dot(normalize(V.xz + 1e-4), dir));
     col *= 1.0 + nearT * pow(al, 6.0) * (g1 - 0.3) * 0.18;
-    // tees: divots and sandy divot-mix patches
+    // tees: natural smooth sandy divot-mix patches (uses smooth channel .g, zero blocky texels)
     float teeW = smoothstep(0.73, 0.745, mow) * (1.0 - smoothstep(0.785, 0.8, mow));
-    float dv = smoothstep(0.86, 0.93, texture2D(uNoise, p * 0.21 + 0.5).b * 0.6 + g4 * 0.4);
+    float dv = smoothstep(0.84, 0.93, texture2D(uNoise, p * 0.38 + 0.5).g * 0.6 + g4 * 0.4);
     col = mix(col, cSand * vec3(0.82, 0.78, 0.66) * (0.85 + 0.3 * g2), teeW * dv * 0.85 * (1.0 - smoothstep(10.0, 70.0, camD)));
     col = mix(col, col * vec3(1.05, 1.0, 0.82), teeW * smoothstep(0.55, 0.75, g4) * 0.5);
     // collar: slightly lusher ring right round the green
@@ -400,11 +425,23 @@ vec3 detailNormalW(vec3 n) {
   g += nGrad(0.045, 1) * mix(0.3, 0.06, mown) * (1.0 - green * 0.95) * (1.0 - sandW * 0.8) * fade;
   // tussocks / clumps in rough, dunes and fescue
   g += nGrad(0.33, 1) * 0.035 * (1.0 - mown) * (1.0 - sandW) * fade * uDetail;
-  // blade-scale micro relief right in front of the camera
-  float nearN = 1.0 - smoothstep(4.0, 30.0, gCamD);
+  // blade-scale micro relief right in front of the camera (smooth analytic blades, zero texel blocks)
+  float nearN = 1.0 - smoothstep(3.0, 22.0, gCamD);
   float mownA = smoothstep(0.36, 0.5, gMow) * (1.0 - sandW);
-  g += nGrad(0.17, 0) * 0.02 * nearN * mownA * (1.0 - green * 0.6);
-  g += nGrad(0.55, 1) * 0.006 * nearN * mownA * (1.0 - green * 0.7);
+  g += nGrad(0.17, 0) * 0.018 * nearN * mownA * (1.0 - green * 0.6);
+  g += nGrad(0.55, 1) * 0.008 * nearN * mownA * (1.0 - green * 0.7);
+  if (nearN * (1.0 - sandW) > 0.02) {
+    float gscN = mix(1.0, 1.6, green);
+    vec2 bp = vWPos.xz * 42.0 * gscN;
+    float fwN = max(fwidth(bp.x), fwidth(bp.y));
+    float nk = (1.0 - smoothstep(0.45, 1.4, fwN)) * nearN * (1.0 - sandW) * mix(0.085, 0.028, green);
+    if (nk > 0.002) {
+      float b0 = vnoise(bp);
+      float bx = vnoise(bp + vec2(0.35, 0.0)) - b0;
+      float bz = vnoise(bp + vec2(0.0, 0.35)) - b0;
+      g += vec2(bx, bz) * nk;
+    }
+  }
   // wind ripples in sand
   vec2 wd = uWindDir;
   float rip = dot(vWPos.xz, wd) * 3.2 + texture2D(uNoise, vWPos.xz * 0.05).r * 6.0;
