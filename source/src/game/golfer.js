@@ -977,7 +977,7 @@ export function createGolfer(scene) {
   let stance = null;
   let wanted = false;
   let lastPoseKey = '';
-  let anim = { mode: 'address', a: 0, back: 0, t: 0, putting: false, from: 0 };
+  let anim = { mode: 'address', a: 0, back: 0, t: 0, putting: false, from: 0, onImpact: null };
   const tmp = new THREE.Vector3();
   const swingAxis = new THREE.Vector3(0, 0, 1);
   const baseClubQuat = new THREE.Quaternion();
@@ -1059,11 +1059,15 @@ export function createGolfer(scene) {
     },
     // Backswing amount 0..1.05 from the swing input (drag pull / meter needle)
     setBack(p) { if (anim.mode === 'address' || anim.mode === 'back') { anim.mode = 'back'; anim.back = Math.max(0, p || 0); } },
-    cancel() { anim.mode = 'address'; anim.back = 0; },
-    strike(power) {
+    cancel() { anim.mode = 'address'; anim.back = 0; anim.onImpact = null; },
+    impactDelay(putting = anim.putting) { return putting ? 0.3 : 0.22; },
+    get mode() { return anim.mode; },
+    get angle() { return anim.a; },
+    strike(power, onImpact = null) {
       anim.from = anim.a;
       anim.mode = 'down';
       anim.t = 0;
+      anim.onImpact = typeof onImpact === 'function' ? onImpact : null;
       if (anim.from < 0.3) anim.from = Math.max(anim.from, (anim.putting ? 0.45 : 2.3) * Math.min(1, power));
     },
     hide() { wanted = false; root.visible = false; },
@@ -1084,6 +1088,9 @@ export function createGolfer(scene) {
           anim.t = over;
           const tu = decel(over / thruDur);
           anim.a = -(P ? 0.5 * Math.min(1, anim.from / 0.45) : 2.3) * tu;
+          const cb = anim.onImpact;
+          anim.onImpact = null;
+          if (cb) cb(over);
         } else {
           anim.a = anim.from * (1 - u * u);
         }

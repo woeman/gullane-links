@@ -483,28 +483,42 @@ export class Session {
         : safeCall('simulateShot', { ...common, club, accuracy, lie: s.lie, wind });
     } catch (e) { console.error('[shot] simulation failed', e); this.state = 'aim'; this.hud.setMode('aim'); return; }
     if (!result?.frames?.length) { result = { frames: [{ t: 0, p: s.ball.clone() }], rest: s.ball.clone(), landing: s.ball.clone(), restSurface: s.lie, carryYds: 0, totalYds: 0, flightTime: 0, holed: false, events: [] }; }
-    try {
-      const id = club.id; const snd = id !== 'PT' && Math.abs(accuracy) > 0.65 ? 'mishit' : (deps.strikeSoundFor?.(club) || 'strike_iron');
-      if (id !== 'PT') a.play('swing', { power });
-      setTimeout(() => { try { a.play(snd, { power, club: id }); } catch { /* */ } }, id === 'PT' ? 60 : 250);
-    } catch { /* */ }
-    this.golfer?.strike(power);
+    const id = club.id;
+    const snd = id !== 'PT' && Math.abs(accuracy) > 0.65 ? 'mishit' : (deps.strikeSoundFor?.(club) || 'strike_iron');
+    try { if (id !== 'PT') a.play('swing', { power }); } catch { /* */ }
+    const impactT = this.golfer?.impactDelay?.(s.putting) ?? (s.putting ? 0.3 : 0.22);
     if (!s.putting && Math.abs(accuracy) < 0.06 && power > 0.55) { this.rig.punch?.(Math.min(1, power)); this.pureStrike = true; } else this.pureStrike = false;
-    this.flight = { result, t: s.putting ? -0.06 : -0.25, idx: 0, putting: s.putting, power, accuracy, club, evIdx: 0, trail: [], struck: false, trailOn: false, landed: false, lie: s.lie, yaw: s.yaw };
+    this.flight = { result, t: -impactT, idx: 0, putting: s.putting, power, accuracy, club, evIdx: 0, trail: [], struck: false, trailOn: false, landed: false, lie: s.lie, yaw: s.yaw, strikeSnd: snd, impactSynced: false };
+    this.golfer?.strike(power, (over) => {
+      if (this.flight && !this.flight.struck) {
+        this.flight.t = Math.max(0, over);
+        this.flight.impactSynced = true;
+      }
+    });
     this.fx?.trailClear();
     this.vis.clearTracer();
-    this.rig.follow({ result, yaw: s.yaw, putting: s.putting });
     this.lastSwing = { power, accuracy, club: club.id };
     this.emit('swing', { power, accuracy, putting: s.putting, club: club.id });
   }
 
   updateFlight(dt) {
-    const f = this.flight; const fr = f.result.frames; f.t += dt * this.timeScale;
+    const f = this.flight; const fr = f.result.frames;
+    if (f.impactSynced) { f.impactSynced = false; } else { f.t += dt * this.timeScale; }
+    // Keep ball pinned at address until the exact frame the clubhead reaches impact (f.t >= 0)
+    if (f.t < 0) {
+      this.ballPos = (f.pos || (f.pos = new THREE.Vector3())).copy(fr[0].p);
+      return;
+    }
     while (f.idx < fr.length - 2 && fr[f.idx + 1].t <= f.t) f.idx++;
     const a = fr[f.idx], b = fr[Math.min(fr.length - 1, f.idx + 1)];
     const u = b.t > a.t ? Math.min(1, Math.max(0, (f.t - a.t) / (b.t - a.t))) : 1;
     const p = (f.pos || (f.pos = new THREE.Vector3())).copy(a.p).lerp(b.p, u); this.ballPos = p; // reused: no per-frame allocation
-    if (!f.struck && f.t >= 0) { f.struck = true; this.strikeEffects(f, a.p); }
+    if (!f.struck) {
+      f.struck = true;
+      try { deps.audio.play(f.strikeSnd, { power: f.power, club: f.club.id }); } catch { /* */ }
+      this.strikeEffects(f, a.p);
+      this.rig.follow({ result: f.result, yaw: f.yaw, putting: f.putting });
+    }
     // fading ribbon behind the ball in flight (not on putts): a point every ~2 m plus the live head
     if (!f.putting && f.t >= 0) {
       const ft = f.result.flightTime || 0;
@@ -805,6 +819,10 @@ export class Session {
     if (!this.world) return;
     this.weather.update(dt);
     const wind = this.weather.wind;
+    const cam = this.app.engine.camera;
+    const simDt = this.state === 'flight' && !this.paused ? dt * this.timeScale : dt;
+    // Advance golfer before flight so the clubhead impact moment launches the ball on the exact same frame
+    if (!this.paused) this.golfer?.update(simDt, cam);
     if (this.state === 'flight' && this.flight && !this.paused) this.updateFlight(dt);
     else if (this.shot && this.state !== 'flight') this.ballPos = this.ballPos && this.state === 'result' ? this.ballPos : this.shot.ball;
     const bp = this.ballPos || this.teePos?.();
@@ -813,8 +831,6 @@ export class Session {
     else this.rig.update(dt, bp);
     if (bp) this.vis.setBall(bp, this.world);
     this.fx?.update(dt * (this.state === 'flight' ? this.timeScale : 1));
-    this.golfer?.update(dt, this.app.engine.camera);
-    const cam = this.app.engine.camera;
     this.otherBalls.forEach((m) => { if (m?.visible) m.scale.setScalar(Math.max(1, cam.position.distanceTo(m.position) * 0.004 / 0.0214)); });
     try { this.world.update?.(dt, wind, cam); } catch (e) { if (!this.warnedUpdate) { this.warnedUpdate = true; console.warn('[world.update]', e); } }
     this.env.update(dt, bp, wind);
