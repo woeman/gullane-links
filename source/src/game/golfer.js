@@ -17,7 +17,9 @@ const TROUSERS = [0xb9ae93, 0x555c66, 0xae9f85, 0x4f5662];
 const CAPS     = [0x8b7b61, 0x6c6b62, 0x917c5f, 0x606572];
 const COLLARS  = [0xebe5d6, 0xede8da, 0xf0e8d8, 0xe8e4da];
 
-const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
+// Smooth exit-from-impact deceleration curve: leaves impact at clubhead speed (zero hitch)
+// and settles smoothly into a balanced held finish.
+const decel = (t) => { const u = t < 0 ? 0 : t > 1 ? 1 : t; const m = 1 - u; return 1 - m * m * m; };
 
 // ------------------------------------------------------------------ painterly material
 // Custom MeshLambertMaterial shader: continuous analytic wool cable-knit, herringbone tweed,
@@ -774,12 +776,12 @@ export function createGolfer(scene) {
   footL.position.set(-0.192, 0, -0.022);
   footL.rotation.y = 0.22;
 
-  // Trail foot pivots cleanly around the toe-ball for natural high follow-through heel lift
+  // Trail foot pivots cleanly around the toe-ball for natural balanced follow-through heel lift (zero twist)
   const footRPivot = new THREE.Group();
-  footRPivot.position.set(0.192, 0, -0.118);
+  footRPivot.position.set(0.192, 0.004, -0.130);
   const footR = buildGolfShoeGroup(mats);
-  footR.position.set(0, 0, 0.096);
-  footR.rotation.y = -0.07;
+  footR.position.set(0, -0.004, 0.108);
+  footR.rotation.y = -0.06;
   footRPivot.add(footR);
 
   const legRadii = [
@@ -935,24 +937,24 @@ export function createGolfer(scene) {
     arms.updateMatrix();
     clubPivot.updateMatrix();
 
-    // 1. Dynamic sculpted trousers (root space): follow hip coil & high trail heel lift seamlessly
+    // 1. Dynamic sculpted trousers (root space): follow weight shift, hip turn & clean trail heel lift
     vHipL.set(-0.092, -0.020, -0.004).applyMatrix4(hips.matrix);
     vHipR.set( 0.092, -0.020, -0.004).applyMatrix4(hips.matrix);
-    vAnkR.set(0, 0.088, 0.098).applyMatrix4(footRPivot.matrix);
+    vAnkR.set(0, 0.088, 0.110).applyMatrix4(footRPivot.matrix);
 
-    const leadThigh = putting ? 0.422 : 0.416 - thruK * 0.008;
-    const leadShin  = putting ? 0.418 : 0.414 - thruK * 0.007;
-    vPoleL.set(-0.20 - thruK * 0.10, 0.0, -1.0).normalize();
-    vPoleR.set(0.14 - thruK * 0.85, 0.0, -1.0).normalize();
+    const leadThigh = putting ? 0.422 : 0.415 - thruK * 0.006;
+    const leadShin  = putting ? 0.418 : 0.413 - thruK * 0.005;
+    vPoleL.set(-0.18 - thruK * 0.10, 0.0, -1.0).normalize();
+    vPoleR.set(0.12 - thruK * 0.72, 0.0, -1.0).normalize();
     solveTwoBoneIK(vHipL, vAnkL, leadThigh, leadShin, vPoleL, vKneeL);
-    solveTwoBoneIK(vHipR, vAnkR, 0.416, 0.412, vPoleR, vKneeR);
+    solveTwoBoneIK(vHipR, vAnkR, 0.418, 0.414, vPoleR, vKneeR);
     updateLegLoft(legLoftL, legPtsL, vHipL, vKneeL, vAnkL, -1, 0);
     updateLegLoft(legLoftR, legPtsR, vHipR, vKneeR, vAnkR, 1, thruK);
 
     // 2. Dynamic shoulder-anchored knitted arms (spine space)
     // Natural forward protraction keeps the crossing arm 100% clear in front of the chest!
-    vShL.set(-0.178 + backK * 0.044, 0.448 - backK * 0.010, -0.014 - backK * 0.056);
-    vShR.set( 0.178 - thruK * 0.046, 0.448 - thruK * 0.010, -0.014 - thruK * 0.058);
+    vShL.set(-0.178 + backK * 0.044 - thruK * 0.010, 0.448 - backK * 0.010 + thruK * 0.014, -0.014 - backK * 0.056);
+    vShR.set( 0.178 - thruK * 0.058, 0.448 - thruK * 0.006, -0.014 - thruK * 0.068);
     shCapL.position.copy(vShL);
     shCapR.position.copy(vShR);
 
@@ -961,9 +963,9 @@ export function createGolfer(scene) {
 
     // Natural elbow bend poles: keep both arms clearly in front of the chest (never clipping torso!)
     // - Backswing: lead arm reaches cleanly across upper chest (-Z), trail elbow bends neatly down (+X, -Y)
-    // - Follow-through: lead elbow folds neatly down/out (-X, -Y), trail arm sweeps cleanly in front of chest (-Z)
-    vElPoleL.set(-0.75 + backK * 0.25 - thruK * 0.25, -0.22 - thruK * 0.65, -0.25 - backK * 0.85).normalize();
-    vElPoleR.set( 0.78 + backK * 0.15 - thruK * 0.30, -0.25 - backK * 0.78, -0.22 - thruK * 0.85).normalize();
+    // - Follow-through: lead elbow folds neatly under high hands (-X, -Y, -Z), trail arm sweeps smoothly across chest (-Z)
+    vElPoleL.set(-0.72 + backK * 0.25 - thruK * 0.22, -0.22 - thruK * 0.75, -0.28 - backK * 0.85 - thruK * 0.35).normalize();
+    vElPoleR.set( 0.78 + backK * 0.15 - thruK * 0.35, -0.25 - backK * 0.78 - thruK * 0.20, -0.22 - thruK * 0.90).normalize();
 
     const L1 = 0.282, L2 = 0.274;
     solveTwoBoneIK(vShL, vWrL, L1, L2, vElPoleL, vElL);
@@ -996,6 +998,7 @@ export function createGolfer(scene) {
     clubPivot.add(clubParts.group);
 
     handsBasePos.copy(putting ? handsBasePutt : handsBaseFull);
+    hips.position.set(0, 0.90, 0.024);
     hips.rotation.set(0, 0, 0);
     footRPivot.rotation.set(0, 0, 0);
     spine.rotation.set(putting ? -0.58 : -0.44, 0, 0);
@@ -1065,25 +1068,44 @@ export function createGolfer(scene) {
     },
     hide() { wanted = false; root.visible = false; },
     update(dt, camera) {
-      // Exact swing timing preserved identically to the original golfer
+      // Exact swing timing preserved identically to the original golfer, with smooth C1 blend across impact
       const P = anim.putting;
       const full = P ? 0.55 : 2.45;
+      const downDur = P ? 0.3 : 0.22;
+      const thruDur = P ? 0.35 : 0.4;
       if (anim.mode === 'address') anim.a += (0 - anim.a) * Math.min(1, dt * 8);
       else if (anim.mode === 'back') { const want = full * Math.min(1.05, anim.back); anim.a += (want - anim.a) * Math.min(1, dt * 14); }
-      else if (anim.mode === 'down') { anim.t += dt; const u = anim.t / (P ? 0.3 : 0.22); anim.a = anim.from * (1 - u * u); if (u >= 1) { anim.mode = 'through'; anim.t = 0; anim.a = 0; } }
-      else if (anim.mode === 'through') { anim.t += dt; const u = ease(anim.t / (P ? 0.35 : 0.4)); anim.a = -(P ? 0.5 * Math.min(1, anim.from / 0.45) : 2.3) * u; if (u >= 1) anim.mode = 'hold'; }
+      else if (anim.mode === 'down') {
+        anim.t += dt;
+        const u = anim.t / downDur;
+        if (u >= 1) {
+          const over = anim.t - downDur;
+          anim.mode = 'through';
+          anim.t = over;
+          const tu = decel(over / thruDur);
+          anim.a = -(P ? 0.5 * Math.min(1, anim.from / 0.45) : 2.3) * tu;
+        } else {
+          anim.a = anim.from * (1 - u * u);
+        }
+      } else if (anim.mode === 'through') {
+        anim.t += dt;
+        const u = decel(anim.t / thruDur);
+        anim.a = -(P ? 0.5 * Math.min(1, anim.from / 0.45) : 2.3) * u;
+        if (anim.t >= thruDur) anim.mode = 'hold';
+      }
 
       const a = anim.a;
       const backK = P ? 0 : Math.max(0, a) / 2.45;
       const thruK = P ? 0 : Math.max(0, -a) / 2.3;
 
-      // Arms swing on the inclined swing plane (a > 0 = backswing toward +X; a < 0 = follow-through toward -X)
-      const armRot = P ? a : a * 0.84;
+      // Arms swing on the inclined swing plane (a > 0 = backswing toward +X; a < 0 = high finish over front shoulder)
+      const armRot = P ? a : (a >= 0 ? a * 0.84 : a * 1.04);
       armQuat.setFromAxisAngle(swingAxis, armRot);
       arms.quaternion.copy(armQuat);
 
       if (P) {
         // Putting: quiet lower body, smooth shoulder pendulum, steady eyes, zero wrist break
+        hips.position.set(0, 0.90, 0.024);
         hips.rotation.set(0, 0, 0);
         spine.rotation.set(-0.58, -a * 0.12, 0);
         headG.rotation.set(0.46, a * 0.10, 0);
@@ -1091,35 +1113,38 @@ export function createGolfer(scene) {
         clubPivot.quaternion.copy(baseClubQuat);
         footRPivot.rotation.set(0, 0, 0);
       } else {
-        // Full swing: athletic coil away from target (-Y) on backswing; full turn facing fairway (+Y) on finish
-        hips.rotation.set(0, -backK * 0.40 + thruK * 0.72, -backK * 0.04 + thruK * 0.06);
+        // Full swing:
+        // - Subtle weight load onto back foot in backswing, then balanced shift squarely onto front foot (-X) in follow-through
+        hips.position.set(
+          0.028 * backK - 0.125 * thruK,
+          0.90 + 0.024 * thruK,
+          0.024 - 0.018 * thruK,
+        );
+        // - Hips & chest coil away from target (-Y) on backswing, then clear cleanly to face the target (+Y ~ 90 deg) in finish
+        hips.rotation.set(0, -backK * 0.40 + thruK * 0.82, -backK * 0.04 + thruK * 0.05);
         spine.rotation.set(
-          -0.44 + thruK * 0.36,           // stand tall and balanced in links follow-through
-          -backK * 0.78 + thruK * 0.68,   // deep shoulder coil in backswing, chest facing target in finish
-          -backK * 0.07 + thruK * 0.11,
+          -0.44 + thruK * 0.42,           // tall, balanced upright posture over front foot
+          -backK * 0.78 + thruK * 0.76,   // hips + chest total ~90 deg facing straight down the target line
+          -backK * 0.07 + thruK * 0.09,
         );
-        // Eyes steady on ball through backswing & strike, then upright watching the shot fly down the fairway
-        headG.rotation.set(0.34 - thruK * 0.34, backK * 0.96 + thruK * 0.12, 0);
+        // - Head stays steady down on ball through strike, then lifts up watching the shot sail down the fairway
+        headG.rotation.set(0.34 - thruK * 0.14, backK * 0.96, 0);
 
-        // Gently draw hands closer along the shoulder arc at top of backswing & high finish so
-        // both arms stay naturally proportioned and completely inside narrow 390 px frames
+        // - Hands sweep smoothly up HIGH over the front shoulder (balanced links finish, comfortably inside 390 px frame)
         clubPivot.position.set(
-          handsBasePos.x - backK * 0.02 + thruK * 0.14,
-          handsBasePos.y + backK * 0.14 + thruK * 0.21,
-          handsBasePos.z + backK * 0.02 + thruK * 0.07,
+          handsBasePos.x - backK * 0.02 + thruK * 0.15,
+          handsBasePos.y + backK * 0.14 + thruK * 0.10,
+          handsBasePos.z + backK * 0.02 + thruK * 0.08,
         );
 
-        // Wrist hinge & natural finish wrap:
-        // - Top of backswing: classic ~105° wrist hinge laying the shaft smoothly across above the flat cap
-        // - Impact (a = 0): exact 0° square delivery behind the ball
-        // - Follow-through: classic high links finish wrapping gracefully behind the left shoulder/neck
-        const wristAngle = backK * 1.88 - thruK * 2.18;
+        // - Wrist hinge: cocks cleanly on backswing, squares to exact 0 at impact, wraps gracefully behind front shoulder in finish
+        const wristAngle = backK * 1.88 - thruK * 1.72;
         wristQuat.setFromAxisAngle(wristAxis, wristAngle);
-        wrapQuat.setFromAxisAngle(wrapAxis, backK * 0.24 + thruK * 0.56);
+        wrapQuat.setFromAxisAngle(wrapAxis, backK * 0.24 + thruK * 0.44);
         clubPivot.quaternion.copy(baseClubQuat).multiply(wristQuat).multiply(wrapQuat);
 
-        // Trail heel lifts cleanly up onto the toe in the balanced follow-through finish
-        footRPivot.rotation.set(-thruK * 0.82, thruK * 0.18, thruK * 0.20);
+        // - Back heel lifts cleanly up straight onto the toe with zero ankle/foot twisting
+        footRPivot.rotation.set(-thruK * 0.88, thruK * 0.08, 0);
       }
 
       const poseKey = `${P ? 1 : 0}:${Math.round(a * 200)}`;
