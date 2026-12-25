@@ -2,11 +2,13 @@
 // All functions are allocation-free; coordinates are world metres (x east, z south).
 
 import { smoothstep, clamp } from './noise.js';
+import { outlineDistance } from './shape-sdf.js';
 
 // ---------- Greens ----------
 // g: { x, z, ux, uz (unit, direction of play arriving at green), R, elong, h1,p1,h2,p2,h3,p3,
 //      fringe, h0, gx, gz, bumps:[{x,z,a,s2}], blendOut }
 export function greenSDF(g, x, z) {
+  if (g.field) return g.field(x, z); // mapped outline
   const dx = x - g.x, dz = z - g.z;
   const s = dx * g.ux + dz * g.uz;
   const l = -dx * g.uz + dz * g.ux;
@@ -22,6 +24,7 @@ export function greenSDF(g, x, z) {
 }
 
 export function greenSurfaceHeight(g, x, z) {
+  if (g.surveyed) return g.surveyed(x, z); // real contours
   let h = g.h0 + g.gx * (x - g.x) + g.gz * (z - g.z);
   const b = g.bumps;
   for (let i = 0; i < b.length; i++) {
@@ -57,11 +60,14 @@ export function bunkerEval(b, x, z) {
   const s = dx * b.fx + dz * b.fz;
   const l = -dx * b.fz + dz * b.fx;
   const ns = s / b.a, nl = l / b.b;
-  let rho = Math.sqrt(ns * ns + nl * nl);
-  const th = Math.atan2(nl, ns);
-  rho /= 1 + b.w1 * Math.sin(3 * th + b.p1) + b.w2 * Math.sin(5 * th + b.p2);
-  const m = b.a < b.b ? b.a : b.b;
-  const din = (1 - rho) * m;
+  let din;
+  if (b.outline) din = -outlineDistance(b.outline, x, z); // mapped outline
+  else {
+    let rho = Math.sqrt(ns * ns + nl * nl);
+    const th = Math.atan2(nl, ns);
+    rho /= 1 + b.w1 * Math.sin(3 * th + b.p1) + b.w2 * Math.sin(5 * th + b.p2);
+    din = (1 - rho) * (b.a < b.b ? b.a : b.b);
+  }
   BOUT[0] = 0; BOUT[1] = 0; BOUT[2] = din;
   const face = smoothstep(-0.5, 0.7, ns); // 1 on the face side
   if (din > 0) {
@@ -78,7 +84,7 @@ export function bunkerEval(b, x, z) {
   }
   return din;
 }
-export function bunkerRadius(b) { return Math.max(b.a, b.b) * (1 + Math.abs(b.w1) + Math.abs(b.w2)) + 1.2; }
+export function bunkerRadius(b) { return b.reach ? b.reach + 1.2 : Math.max(b.a, b.b) * (1 + Math.abs(b.w1) + Math.abs(b.w2)) + 1.2; }
 
 // ---------- Fairway corridor along a polyline path ----------
 // hole.path: [{x,z}], hole.pathCum: cumulative lengths. Returns t (along path) and signed lateral l (left +)

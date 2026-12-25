@@ -79,7 +79,7 @@ export async function assembleWorld(def, scene, opts = {}) {
     return {
       number: h.number, name: h.name, par: h.par, si: h.si, yards: { ...h.yards },
       tees, teeYaw: teeYaws[h.backSet] ?? teeYaws[teeSets[0]], teeYaws, lengthYds, backTee: tees[h.backSet] ? h.backSet : Object.keys(tees)[0],
-      green: { center: V(h.green), radius: h.green.R * (1 + h.green.elong) / 2 },
+      green: { center: V(h.green), radius: h.green.radius ?? h.green.R * (1 + h.green.elong) / 2 },
       pin: V(h.pin),
       pathPoints: h.path.map((p) => V(p)),
       landingZone: h.landing ? V(h.landing) : null,

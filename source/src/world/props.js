@@ -620,7 +620,7 @@ export function makeTufts(data, quality, uniforms) {
 
 // ---------- clubhouse + village ----------
 // Clubhouse, village houses, the kirk, dry-stone dykes and village trees live in buildings.js
-// (one merged mesh with a procedural masonry / harl / slate / pantile material). Honours env.villageE, env.villageZ1, env.clubhouse.
+// (one merged mesh with a procedural masonry / harl / slate / pantile material). Placed from env.houses, env.village, env.kirk and env.clubhouse.
 export function makeBuildings(env, heightAt, data = null, quality = 'medium') { return makeArtBuildings(env, heightAt, data, quality); }
 
 // Grass tufts that live around the camera only (rough, fescue, marram). Re-scattered when the camera moves.

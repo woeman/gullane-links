@@ -375,43 +375,21 @@ export function makeBuildings(env, heightAt, data = null, quality = 'medium') {
     ab.add(gableRoof(2.6, 2.2, 0.8, 0.3), '#3d3f42', M4(hx, hy + 2.4, hz, yaw), MAT.SLATE);
     ab.add(BOX, PAL.glass, M4(hx - 1.31 * c * 0 + 0.0, hy + 1.5, hz, yaw, 1.6, 0.8, 2.25), MAT.GLASS);
   }
-  if (env.villageE != null) {
-    const z1 = env.villageZ1 ?? 520;
-    const x0 = env.villageE + 40;
-    // streets of houses running north-south, with terraces of cottages
-    const lots = [];
-    for (let k = 0; k < 40; k++) {
-      const row = k % 4, col = Math.floor(k / 4);
-      const x = x0 + row * 32 + rng() * 8 + (col % 2) * 6;
-      const z = 120 + col * 40 + rng() * 8;
-      if (ch && Math.hypot(x - ch.e, z + ch.n) < 48) continue;
-      if (z > z1 - 14) continue;
-      lots.push({ x, z, row, col });
-    }
-    for (const L of lots) {
-      const r = rng();
-      const yaw = (rng() - 0.5) * 0.12 + (L.row % 2 ? Math.PI / 2 : 0) * (rng() < 0.3 ? 1 : 0);
-      if (r < 0.35) {
-        // terrace of single-storey cottages, pantiles or slate
-        const n = 2 + (rng() * 3 | 0), cw = 6.5 + rng() * 1.5;
-        const roof = rng() < 0.6 ? 'pantile' : 'slate';
-        for (let i = 0; i < n; i++) {
-          const ox = (i - (n - 1) / 2) * cw;
-          kit.house({ x: L.x + ox * Math.cos(yaw), z: L.z - ox * Math.sin(yaw), yaw, w: cw, d: 6, storeys: 1, wall: 'harl', wallColor: PAL.harl[(rng() * PAL.harl.length) | 0], roof, chimneys: i === n - 1 ? 2 : 1, dormers: rng() < 0.4 ? 1 : 0, rng });
-        }
-      } else if (r < 0.75) {
-        // harled two-storey house
-        kit.house({ x: L.x, z: L.z, yaw, w: 8.5 + rng() * 3, d: 7 + rng() * 1.5, storeys: 2, wall: 'harl', wallColor: PAL.harl[(rng() * PAL.harl.length) | 0], roof: rng() < 0.8 ? 'slate' : 'pantile', crow: rng() < 0.2, porch: rng() < 0.4, rng });
-      } else {
-        // stone villa
-        kit.house({ x: L.x, z: L.z, yaw, w: 10 + rng() * 3, d: 8.5, storeys: 2, wall: rng() < 0.6 ? 'ashlar' : 'rubble', roof: 'slate', dormers: rng() < 0.5 ? 2 : 0, porch: true, rng });
-      }
-      // garden trees
-      if (rng() < 0.45) addTree(ab, L.x + (rng() - 0.5) * 16, L.z + 10 + rng() * 6, heightAt, rng, rng() < 0.4 ? 'pine' : 'broad');
-    }
+  if (env.houses) {
+    // the real village edge: a house on each mapped footprint near the holes, nearest first
+    const seen = low ? 45 : quality === 'medium' ? 90 : env.houses.length;
+    env.houses.slice(0, seen).forEach(([e, n, yaw, w, d, shed], i) => {
+      if (shed) { kit.house({ x: e, z: -n, yaw, w: Math.min(w, 20), d: Math.min(d, 11), storeys: 1, wall: 'harl', wallColor: PAL.harl[0], roof: 'slate', chimneys: 0, dormers: 0, rng }); return; }
+      if (env.kirk && Math.hypot(e - env.kirk.e, n - env.kirk.n) < 16) return;
+      const r = rng(), storeys = w * d > 75 ? 2 : 1;
+      const wall = r < 0.45 ? 'ashlar' : r < 0.6 ? 'rubble' : 'harl';
+      // very long footprints (terraces, blocks) are kept to a believable house size
+      kit.house({ x: e, z: -n, yaw, w: Math.min(w, 20), d: Math.min(d, 11), storeys, wall, wallColor: PAL.harl[(rng() * PAL.harl.length) | 0], roof: rng() < 0.75 ? 'slate' : 'pantile', chimneys: storeys, dormers: !low && rng() < 0.4 ? 2 : 0, crow: !low && rng() < 0.15, porch: !low && rng() < 0.4, rng });
+      if (i % (low ? 6 : 3) === 0) addTree(ab, e + (rng() - 0.5) * 8 + 12, -n + (rng() - 0.5) * 8 + 10, heightAt, rng, rng() < 0.4 ? 'pine' : 'broad');
+    });
     // the kirk: rubble nave with lancet windows, a square west tower with a pyramid cap, and its yard wall
     {
-      const kx = x0 + 120, kz = Math.min(300, z1 - 40), kyaw = 0.1;
+      const kx = env.kirk.e, kz = -env.kirk.n, kyaw = env.kirk.yaw;
       const k = kit.house({ x: kx, z: kz, yaw: kyaw, w: 18, d: 8, storeys: 1, wall: 'rubble', roof: 'slate', chimneys: 0, rng });
       const tx = -9 - 2.4, tower = 4.8, th = 15;
       k.at(tx, th / 2, 0, tower, th, tower, PAL.whin, MAT.RUBBLE);
@@ -429,10 +407,15 @@ export function makeBuildings(env, heightAt, data = null, quality = 'medium') {
         ab.add(BOX, '#8e8a80', M4(g.x, gy + 0.45, g.z, kyaw + (rng() - 0.5) * 0.2, 0.55, 0.9 + rng() * 0.4, 0.12, (rng() - 0.5) * 0.15), MAT.ASHLAR);
       }
     }
-    // dry-stone dyke along the village edge (both the course side and a lane behind it)
-    const wx = env.villageE + 3;
-    dyke(ab, [{ x: wx, z: 96 }, { x: wx + 1.5, z: 220 }, { x: wx - 0.5, z: 360 }, { x: wx + 1, z: z1 - 6 }], heightAt, { seed: 5 });
-    dyke(ab, [{ x: wx + 9, z: 96 }, { x: wx + 9.5, z: z1 - 6 }], heightAt, { seed: 6, h: 1.0 });
+    // dry-stone dyke along the village boundary where it borders the course
+    env.village.forEach((p, vi) => {
+      for (let i = 0; i < p.length; i += 2) {
+        const j = (i + 2) % p.length, a = { x: p[i], z: p[i + 1] }, b = { x: p[j], z: p[j + 1] };
+        const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+        const inside = data && mx > data.inner.x0 && mx < data.inner.x1 && mz > data.inner.z0 && mz < data.inner.z1;
+        if (inside && data.distProtAt(mx, mz) < 130) dyke(ab, [a, b], heightAt, { seed: 5 + vi * 100 + i });
+      }
+    });
 
     // Distant East Lothian coastal & inland hamlets + Scots pine shelterbelt copses (well outside play, 0 extra draw calls)
     const hamlets = [

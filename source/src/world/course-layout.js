@@ -1,6 +1,7 @@
 // Turns course data (tee/green end points + scorecard) into concrete hole geometry:
 // tee boxes per tee set, path, fairway width profile, green shape/contours, pot bunkers, pin.
 import { mulberry32, noise1, clamp, perlin2 } from './noise.js';
+import { makeOutlineField, outlineBounds } from './shape-sdf.js';
 import { greenSDF, greenSurfaceHeight, teeOutside, bunkerRadius, projectPath, POUT } from './features.js';
 
 const YD = 0.9144;
@@ -37,6 +38,7 @@ export function layoutHoles(specs, ctx) {
   for (const h of holes) {
     const rng = mulberry32(1000 + h.number * 77);
     h.rng = rng;
+    if (h.shapes) { mappedTeesAndPath(h, sets); continue; }
     const G = h.greenPt, T = h.teeOsm;
     const L = Math.hypot(T.x - G.x, T.z - G.z);
     const ux = (T.x - G.x) / L, uz = (T.z - G.z) / L; // green -> tee
@@ -94,6 +96,7 @@ export function layoutHoles(specs, ctx) {
   }
   // ---- pass 2: tee boxes, green, fairway ----
   for (const h of holes) {
+    if (h.shapes) { mappedFeatures(h, ctx); continue; }
     const rng = h.rng;
     const G = h.greenPt;
     // tee boxes: group sets that are close
@@ -220,15 +223,92 @@ export function layoutHoles(specs, ctx) {
     h.cut = { depth: dep, halfW: 30, fall: 50 };
   }
   // ---- pass 3: bunkers ----
-  for (const h of holes) placeBunkers(h, holes, ctx);
+  for (const h of holes) if (!h.shapes) placeBunkers(h, holes, ctx);
   // ---- pass 4: pins ----
   for (const h of holes) choosePin(h);
   return holes;
 }
 
+// ---- holes with mapped outlines (courses/gullane-shapes.js) ----
+const toWorld = (p) => { const o = new Array(p.length); for (let i = 0; i < p.length; i += 2) { o[i] = p[i]; o[i + 1] = -p[i + 1]; } return o; };
+
+// tee markers and line of play: tee -> middle of the fairway at each landing area -> green
+function mappedTeesAndPath(h, sets) {
+  const S = h.shapes, V = (p) => ({ x: p[0], z: -p[1] });
+  const G = V(S.center), bends = S.bends.map(V);
+  h.greenPt = { x: G.x, z: G.z };
+  h.tees = {}; h.teePaths = {};
+  for (const s of sets) {
+    const t = V(S.tees[s]);
+    h.teePaths[s] = [{ x: t.x, z: t.z }, ...bends.map((b) => ({ ...b })), { ...G }];
+    const c = pathCum(h.teePaths[s]);
+    t.dist = c[c.length - 1];
+    h.tees[s] = t;
+  }
+  h.backSet = sets.reduce((a, b) => (h.tees[a].dist >= h.tees[b].dist ? a : b));
+  h.path = h.teePaths[h.backSet].map((p) => ({ ...p }));
+  h.pathCum = pathCum(h.path);
+  h.length = h.pathCum[h.pathCum.length - 1];
+  for (const s of sets) h.tees[s].tAlong = h.length - h.tees[s].dist;
+  h.bent = bends.length > 0;
+}
+
+function mappedFeatures(h, ctx) {
+  const S = h.shapes, G = h.greenPt;
+  // tee boxes: level ground at the surveyed height
+  h.teeBoxes = S.teeBoxes.map(([e, n, ue, un, halfL, halfW]) => {
+    const x = e, z = -n, ux = ue, uz = -un;
+    let m = 0; const hb = [];
+    for (const s of [-0.7, 0, 0.7]) for (const l of [-0.6, 0, 0.6]) { const y = ctx.baseHeight(x + ux * s * halfL + uz * l * halfW, z + uz * s * halfL - ux * l * halfW); m += y / 9; hb.push(y); }
+    const slope = clamp((hb[6] + hb[7] + hb[8] - hb[0] - hb[1] - hb[2]) / 3 / (1.4 * halfL), -0.015, 0.015);
+    // the newest tees were built after the survey: where the ground still slopes, give the bank a longer run-out
+    const bevel = clamp(1.6 + 3 * (Math.max(...hb) - Math.min(...hb) - 0.4), 1.6, 7);
+    return { x, z, ux, uz, halfL, halfW, h0: m, slope, bevel, sets: [] };
+  });
+  for (const s of Object.keys(h.tees)) {
+    const t = h.tees[s];
+    h.teeBoxes.reduce((a, b) => (teeOutside(b, t.x, t.z) < teeOutside(a, t.x, t.z) ? b : a)).sets.push(s);
+  }
+  // back tee first: its box carries the hole sign and bench
+  h.teeBoxes.sort((a, b) => b.sets.includes(h.backSet) - a.sets.includes(h.backSet));
+  // green
+  const last = h.path[h.path.length - 2], gl = Math.hypot(G.x - last.x, G.z - last.z);
+  const outline = toWorld(S.green);
+  let R = 0, area = 0;
+  for (let i = 0, j = outline.length - 2; i < outline.length; j = i, i += 2) {
+    R = Math.max(R, Math.hypot(outline[i] - G.x, outline[i + 1] - G.z));
+    area += (outline[j] * outline[i + 1] - outline[i] * outline[j + 1]) / 2;
+  }
+  h.green = {
+    x: G.x, z: G.z, ux: (G.x - last.x) / gl, uz: (G.z - last.z) / gl, R, elong: 1, radius: Math.sqrt(Math.abs(area) / Math.PI),
+    field: makeOutlineField([outline], 1, 24), surveyed: ctx.baseHeight, h0: ctx.baseHeight(G.x, G.z), fringe: 1.7, blendOut: 10, bumps: [],
+  };
+  h.fairway = S.fairways.length ? { field: makeOutlineField(S.fairways.map(toWorld), 2, 24) } : null;
+  h.landing = h.par > 3 && S.bends.length ? { x: S.bends[0][0], z: -S.bends[0][1] } : null;
+  // bunkers: the steep face looks back down the line of play, or at the green when beside it
+  h.bunkers = S.bunkers.map(([depth, ...pts]) => {
+    const o = toWorld(pts), b = outlineBounds([o]);
+    const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2;
+    let fx = G.x - x, fz = G.z - z;
+    if (h.green.field(x, z) > 22) { projectPath(h.path, h.pathCum, x, z); const p = pointAlong(h.path, h.pathCum, POUT[0]); fx = p.ux; fz = p.uz; }
+    const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    let a = 0, w = 0, reach = 0;
+    for (let i = 0; i < o.length; i += 2) {
+      const dx = o[i] - x, dz = o[i + 1] - z;
+      a = Math.max(a, Math.abs(dx * fx + dz * fz)); w = Math.max(w, Math.abs(-dx * fz + dz * fx)); reach = Math.max(reach, Math.hypot(dx, dz));
+    }
+    return { x, z, fx, fz, a: Math.max(a, 0.8), b: Math.max(w, 0.8), depth, outline: o, reach };
+  });
+}
+
 export function fairwaySDF(h, x, z) {
   const fw = h.fairway;
   if (!fw) return 1e9;
+  if (fw.field) {
+    const d = fw.field(x, z);
+    // the map draws long straight edges; a mower leaves them slightly ragged
+    return d > 6 ? d : d + 0.6 * perlin2(x / 6.5, z / 6.5) + 0.4 * perlin2(x / 2.6 + 9, z / 2.6);
+  }
   projectPath(h.path, h.pathCum, x, z);
   const t = POUT[0], l = POUT[1];
   const ti = Math.round(t);

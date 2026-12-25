@@ -4,6 +4,7 @@ import { perlin2, smoothstep, clamp } from './noise.js';
 import { SURF } from './surfaces.js';
 import { greenSDF, greenSurfaceHeight, teeOutside, teeHeight, bunkerEval, bunkerRadius, BOUT, projectPath, POUT } from './features.js';
 import { fairwaySDF } from './course-layout.js';
+import { insideOutline, outlineBounds } from './shape-sdf.js';
 
 // Internal surface ids (raster values)
 export const SID = { OOB: 0, WATER: 1, BEACH: 2, DUNE: 3, DEEP: 4, GORSE: 5, ROUGH: 6, SEMI: 7, FAIRWAY: 8, TEE: 9, FRINGE: 10, GREEN: 11, BUNKER: 12, PATH: 13, VILLAGE: 14 };
@@ -12,6 +13,15 @@ export const SID_SURF = [SURF.OOB, SURF.WATER, SURF.BEACH, SURF.DUNE, SURF.DEEP_
 const PRIO = [0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 5, 6, 7, 1, 0];
 const CALM = [0, 0, 0, 0, 0, 0, 0, 0.75, 1, 1, 1, 1, 1, 0.5, 0.6];
 const UNSET = 255;
+
+// mowing direction of an outline: its longest axis, as a 0-255 yaw
+function outlineYaw(p) {
+  let mx = 0, mz = 0, xx = 0, zz = 0, xz = 0; const n = p.length / 2;
+  for (let i = 0; i < p.length; i += 2) { mx += p[i] / n; mz += p[i + 1] / n; }
+  for (let i = 0; i < p.length; i += 2) { const a = p[i] - mx, b = p[i + 1] - mz; xx += a * a; zz += b * b; xz += a * b; }
+  const t = 0.5 * Math.atan2(2 * xz, xx - zz);
+  return Math.round((((Math.atan2(Math.cos(t), -Math.sin(t)) / (Math.PI * 2)) % 1 + 1) % 1) * 255);
+}
 
 const yieldFrame = () => new Promise((r) => setTimeout(r, 0));
 
@@ -37,6 +47,8 @@ export async function buildTerrainData(def, steps, progress = () => {}) {
     for (const p of h.path) grow(p.x, p.z, 45);
     grow(h.green.x, h.green.z, h.green.R * h.green.elong * 1.4 + 20);
     for (const b of h.bunkers) grow(b.x, b.z, bunkerRadius(b) + 2);
+    for (const t of h.teeBoxes) grow(t.x, t.z, t.halfL + t.halfW + 10);
+    if (h.fairway && h.fairway.field) { const f = h.fairway.field.bounds; grow(f.x0, f.z0, 12); grow(f.x1, f.z1, 12); }
     const i0 = clamp(Math.floor(bx0 - inner.x0), 0, W - 1), i1 = clamp(Math.ceil(bx1 - inner.x0), 0, W - 1);
     const j0 = clamp(Math.floor(bz0 - inner.z0), 0, H - 1), j1 = clamp(Math.ceil(bz1 - inner.z0), 0, H - 1);
     const g = h.green;
@@ -54,7 +66,8 @@ export async function buildTerrainData(def, steps, progress = () => {}) {
         for (let k = 0; k < h.bunkers.length; k++) {
           const b = h.bunkers[k];
           const dx = x - b.x, dz = z - b.z;
-          if (dx * dx + dz * dz > 100) continue;
+          const br = b.reach ? b.reach + 1 : 10;
+          if (dx * dx + dz * dz > br * br) continue;
           if (bunkerEval(b, x, z) > 0) { best = 99; bestId = SID.BUNKER; }
         }
         let tmin = 1e9;
@@ -112,6 +125,26 @@ export async function buildTerrainData(def, steps, progress = () => {}) {
     const i = clamp(((x - inner.x0) / 2) | 0, 0, PW - 1), j = clamp(((z - inner.z0) / 2) | 0, 0, PH - 1);
     return distProt[j * PW + i];
   };
+
+  // ---------- B2. neighbouring holes' mown ground and roads (scenery: this course's own features win) ----------
+  if (def.scenery) {
+    const span = (b, fn) => {
+      const i0 = Math.max(0, Math.floor(b.x0 - inner.x0)), i1 = Math.min(W - 1, Math.ceil(b.x1 - inner.x0));
+      const j0 = Math.max(0, Math.floor(b.z0 - inner.z0)), j1 = Math.min(H - 1, Math.ceil(b.z1 - inner.z0));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (cls[j * W + i] === UNSET) fn(j * W + i, inner.x0 + i + 0.5, inner.z0 + j + 0.5);
+    };
+    for (const [hw, ...p] of def.scenery.roads) for (let k = 0; k + 3 < p.length; k += 2) {
+      const ax = p[k], az = -p[k + 1], ex = p[k + 2] - ax, ez = -p[k + 3] - az, l2 = ex * ex + ez * ez || 1;
+      span({ x0: Math.min(ax, ax + ex) - hw, x1: Math.max(ax, ax + ex) + hw, z0: Math.min(az, az + ez) - hw, z1: Math.max(az, az + ez) + hw }, (idx, x, z) => {
+        const t = clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1);
+        if (Math.hypot(ax + ex * t - x, az + ez * t - z) <= hw) cls[idx] = SID.PATH;
+      });
+    }
+    for (const p of def.scenery.mown) {
+      const yaw = outlineYaw(p);
+      span(outlineBounds([p]), (idx, x, z) => { if (insideOutline(p, x, z)) { cls[idx] = SID.FAIRWAY; ang[idx] = yaw; } });
+    }
+  }
 
   // ---------- C. base classification ----------
   for (let j = 0; j < H; j++) {
@@ -278,7 +311,7 @@ export async function buildTerrainData(def, steps, progress = () => {}) {
 
   // ---------- F. the height function ----------
   const baseHeight = def.baseHeight, wildAmp = def.wildAmp || (() => 1);
-  const rumpleScale = def.rumpleScale ?? 1;
+  const rumpleScale = def.rumpleScale ?? 1, hollows = def.hollows ?? 1;
   function heightF(x, z) {
     let h = baseHeight(x, z);
     const inside = x >= inner.x0 && x < inner.x1 && z >= inner.z0 && z < inner.z1;
@@ -297,7 +330,7 @@ export async function buildTerrainData(def, steps, progress = () => {}) {
       wild = wild * (1 + (wa - 1) * 0.7) + (wa - 1) * (1.25 * (rg * rg * rg - 0.3) + 0.45 * (rg2 * rg2 - 0.45));
     }
     const hv = perlin2(x / 61 + 11.3, z / 61 - 3.7);
-    const hol = -1.25 * smoothstep(0.3, 0.72, hv);
+    const hol = hollows && -1.25 * hollows * smoothstep(0.3, 0.72, hv);
     h += (wild + (mown - wild) * c + hol * (1 - 0.35 * c)) * rumpleScale;
     if (!inside) return h;
     const list = fbuckets[(((z - inner.z0) / FB) | 0) * FW + (((x - inner.x0) / FB) | 0)];
@@ -424,8 +457,8 @@ export async function buildTerrainData(def, steps, progress = () => {}) {
   }
   timings.patches = performance.now() - T0;
 
-  // patch lookup buckets (8 m, up to 4 per cell)
-  const PB = 8, PBW = Math.ceil(W / PB), PBH = Math.ceil(H / PB), PBK = 4;
+  // patch lookup buckets (8 m, up to 6 per cell)
+  const PB = 8, PBW = Math.ceil(W / PB), PBH = Math.ceil(H / PB), PBK = 6;
   const pbuck = new Int16Array(PBW * PBH * PBK).fill(-1);
   // priority: green & bunker patches before tees
   const order = patches.map((p, i) => i).sort((a, b) => (patches[a].kind === 'tee') - (patches[b].kind === 'tee'));
