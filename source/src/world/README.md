@@ -141,6 +141,10 @@ cover, drift speed, the overcast deck, sun disc), the sun and hemisphere intensi
 
   Before the "stark landscape" pass these were 0.18–0.30, 0.34–0.51 and 0.50–0.90 M. On medium, about 1.7x of that is near
   grass and flowers plus terrain shadow casting. Before the LOD work they were about 0.5, 1.6 and 2.8 M.
+- **Ground shader cost**: it is most of the frame on phones. `makeNoiseGradientTexture` bakes the noise slopes (one fetch instead of
+  four in `nGrad`), low quality compiles with `TERRAIN_LQ` (no finest blade layer), and `DRAW_ORDER` draws everything standing on the
+  ground first, then patches, coarse ground, sea and sky, so hidden pixels are not shaded. Keep new opaque props at renderOrder 0.
+- **Gorse** is split into 170 m cells that are culled separately; cells beyond 200 to 600 m (by quality) use a 40-triangle bush.
 - **Sanity snippet** (all 18 holes, every quality level): every tee set is on `tee`, the pin is on `green`, and every length
   matches the scorecard to within 0.5 yd. Average green slope is 1.3–3.1%, height steps are at most 1.5 cm per 25 cm, and the
   mesh matches the analytic height to within 0.1 cm.

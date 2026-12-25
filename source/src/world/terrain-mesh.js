@@ -24,7 +24,7 @@ export function makeSurfaceTexture(data) {
   return tex;
 }
 
-export function makeNoiseTexture(size = 256) {
+export function makeNoiseTexture(size = 256, anisotropy = 4) {
   const rng = mulberry32(77);
   const chans = [];
   const scales = [10, 4, 1, 22];
@@ -53,7 +53,28 @@ export function makeNoiseTexture(size = 256) {
   const tex = new THREE.DataTexture(px, size, size, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
-  tex.anisotropy = 4;
+  tex.anisotropy = anisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Central differences of the noise texture's R and G channels, one texel apart: (dR/dx, dR/dz, dG/dx, dG/dz),
+// each stored as an exact integer + 128. One fetch replaces four in nGrad(), with the same result.
+export function makeNoiseGradientTexture(noiseTex) {
+  const { data: src, width: n } = noiseTex.image;
+  const px = new Uint8Array(n * n * 4);
+  const at = (i, j, c) => src[(((j + n) % n) * n + ((i + n) % n)) * 4 + c];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = (j * n + i) * 4;
+    for (let c = 0; c < 2; c++) {
+      px[k + c * 2] = Math.max(0, Math.min(255, at(i + 1, j, c) - at(i - 1, j, c) + 128));
+      px[k + c * 2 + 1] = Math.max(0, Math.min(255, at(i, j + 1, c) - at(i, j - 1, c) + 128));
+    }
+  }
+  const tex = new THREE.DataTexture(px, n, n, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
+  tex.anisotropy = noiseTex.anisotropy;
   tex.needsUpdate = true;
   return tex;
 }
@@ -129,7 +150,7 @@ export function makeTerrainUniforms(surfTex, inner, noiseTex, coastTex) {
   return {
     uSurf: { value: surfTex },
     uSurfRect: { value: surfTex ? new THREE.Vector4(inner.x0, inner.z0, 1 / (inner.x1 - inner.x0), 1 / (inner.z1 - inner.z0)) : new THREE.Vector4(0, 0, 0, 0) },
-    uNoise: { value: noiseTex },
+    uNoise: { value: noiseTex }, uNoiseGrad: { value: makeNoiseGradientTexture(noiseTex) },
     uCoast: { value: coastTex.tex },
     uCoastRect: { value: coastTex.rect },
     uHasCoast: { value: coastTex.tex ? 1 : 0 },
@@ -151,7 +172,7 @@ const TERRAIN_FRAG_PARS = /* glsl */`
 uniform float uCloudShadow; uniform vec2 uShadowDrift;
 uniform float uTime; uniform vec2 uWindDir; uniform float uWindStr; uniform vec3 uSunDirW; uniform vec3 uSunCol; uniform vec3 uSkyCol;
 uniform vec3 uHaze; uniform float uHazeAmt; uniform float uDetail;
-uniform sampler2D uSurf; uniform vec4 uSurfRect; uniform sampler2D uNoise; uniform sampler2D uCoast; uniform vec4 uCoastRect; uniform float uHasCoast;
+uniform sampler2D uSurf; uniform vec4 uSurfRect; uniform sampler2D uNoise; uniform sampler2D uNoiseGrad; uniform sampler2D uCoast; uniform vec4 uCoastRect; uniform float uHasCoast;
 uniform vec3 cGreen, cFringe, cFair, cSemi, cRough, cRough2, cDeep, cDune, cGorse, cSand, cBeach, cWet, cTurf, cFarm1, cFarm2, cFarm3;
 varying vec3 vWPos; varying vec3 vWNrm;
 float gMow, gSand, gWild, gBeach, gCamD, gCd, gStripeLean; vec2 gDir; float gSheen; float gTurf = 0.0; vec3 gN = vec3(0.0, 1.0, 0.0);
@@ -324,7 +345,11 @@ vec3 terrainColor() {
       vec2 bc3 = ap * vec2(92.0, 240.0) * gsc;
       float fw3 = max(fwidth(bc3.x), fwidth(bc3.y));
       float bk3 = (1.0 - smoothstep(0.50, 1.50, fw3)) * (1.0 - smoothstep(2.0, 11.0, camD)) * grassMask * uDetail;
+#ifdef TERRAIN_LQ
+      float b3 = 0.5;
+#else
       float b3 = bk3 > 0.01 ? vnoise(bc3) : 0.5;
+#endif
       float blade = b1 * 0.50 + b2 * 0.34 + b3 * 0.16;
       float bladeAmp = mix(0.44, mix(0.32, 0.16, greenW), mownAll);
       col *= 1.0 + bk1 * (blade - 0.5) * bladeAmp;
@@ -406,14 +431,9 @@ vec3 terrainColor() {
 }
 // height-noise gradient (metres of slope) from one noise channel
 vec2 nGrad(float k, int ch) {
-  // central differences one texel apart: continuous (no faceting from bilinear filtering)
-  vec2 uv = vWPos.xz * k;
-  float e = 1.0 / 256.0;
-  vec4 a = texture2D(uNoise, uv - vec2(e, 0.0)), b = texture2D(uNoise, uv + vec2(e, 0.0));
-  vec4 c = texture2D(uNoise, uv - vec2(0.0, e)), d = texture2D(uNoise, uv + vec2(0.0, e));
-  float hx = ch == 0 ? b.r - a.r : (ch == 1 ? b.g - a.g : b.b - a.b);
-  float hz = ch == 0 ? d.r - c.r : (ch == 1 ? d.g - c.g : d.b - c.b);
-  return vec2(hx, hz) / (2.0 * e / k);
+  // baked central differences one texel apart (makeNoiseGradientTexture; channels 0 and 1 only)
+  vec4 t = texture2D(uNoiseGrad, vWPos.xz * k) - 128.0 / 255.0;
+  return (ch == 0 ? t.xy : t.zw) * (k * 128.0);
 }
 vec3 detailNormalW(vec3 n) {
   float fade = 1.0 - smoothstep(70.0, 320.0, gCamD);
@@ -427,6 +447,7 @@ vec3 detailNormalW(vec3 n) {
   g += nGrad(0.045, 1) * mix(0.3, 0.06, mown) * (1.0 - green * 0.95) * (1.0 - sandW * 0.8) * fade;
   // tussocks / clumps in rough, dunes and fescue
   g += nGrad(0.33, 1) * 0.035 * (1.0 - mown) * (1.0 - sandW) * fade * uDetail;
+#ifndef TERRAIN_LQ
   // blade-scale micro relief right in front of the camera (smooth analytic blades, zero texel blocks)
   float nearN = 1.0 - smoothstep(3.0, 22.0, gCamD);
   float mownA = smoothstep(0.36, 0.5, gMow) * (1.0 - sandW);
@@ -444,6 +465,7 @@ vec3 detailNormalW(vec3 n) {
       g += vec2(bx, bz) * nk;
     }
   }
+#endif
   // wind ripples in sand
   vec2 wd = uWindDir;
   float rip = dot(vWPos.xz, wd) * 3.2 + texture2D(uNoise, vWPos.xz * 0.05).r * 6.0;
@@ -454,8 +476,10 @@ vec3 detailNormalW(vec3 n) {
 }
 `;
 
-export function makeTerrainMaterial(uniforms, { offset = false } = {}) {
+// lite (low quality, phones): leaves out the finest blade detail, which is too small to see at a phone's pixel ratio
+export function makeTerrainMaterial(uniforms, { offset = false, lite = false } = {}) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  if (lite) mat.defines = { TERRAIN_LQ: 1 };
   if (offset) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -4; }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -516,7 +540,7 @@ export function makeTerrainMaterial(uniforms, { offset = false } = {}) {
         }
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'gullane-terrain4' + (offset ? '-o' : '');
+  mat.customProgramCacheKey = () => 'gullane-terrain5' + (offset ? '-o' : '');
   return mat;
 }
 
@@ -615,6 +639,10 @@ function subGrid(ii, jj, x0, z0, step, getH, getN, isLow, lowerBy, cx, cz, skirt
   return g;
 }
 function subIdx(from, to, k) { const a = []; for (let i = from; i < to; i += k) a.push(i); a.push(to); return a; }
+
+// Opaque draw order. The ground shader is by far the most expensive one, so everything standing on it goes first
+// (renderOrder 0), then the fine patches, then the coarse ground hidden below them; sea and sky fill what is left.
+export const DRAW_ORDER = { patch: 1, ground: 2, sea: 3, sky: 4 };
 
 export function buildTerrainMeshes(data, mats, opts = {}) {
   const group = new THREE.Group();
@@ -724,5 +752,6 @@ export function buildTerrainMeshes(data, mats, opts = {}) {
     group.add(m);
     data.setOuterGrid({ h, nx, nz, x0: o.x0, z0: o.z0, step: st });
   }
+  group.traverse((o) => { if (o.isMesh) o.renderOrder = o.material === mats.patch ? DRAW_ORDER.patch : DRAW_ORDER.ground; });
   return { group, patchMeshes };
 }

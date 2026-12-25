@@ -41,13 +41,15 @@ export async function assembleWorld(def, scene, opts = {}) {
 
   // ---- materials + terrain ----
   const surfTex = makeSurfaceTexture(data);
-  const noiseTex = makeNoiseTexture();
+  const lite = quality === 'low';
+  const noiseTex = makeNoiseTexture(256, lite ? 2 : 4);
   const coastTex = makeCoastTexture(def.coast || null);
   disposables.push(surfTex, noiseTex); if (coastTex.tex) disposables.push(coastTex.tex);
   const uniforms = makeTerrainUniforms(surfTex, data.inner, noiseTex, coastTex);
-  uniforms.uDetail.value = quality === 'low' ? 0.8 : 1;
+  disposables.push(uniforms.uNoiseGrad.value);
+  uniforms.uDetail.value = lite ? 0.8 : 1;
   const ao = attachAO(uniforms, data, quality); disposables.push(ao.tex);
-  const mats = { coarse: makeTerrainMaterial(uniforms), patch: makeTerrainMaterial(uniforms, { offset: true }) };
+  const mats = { coarse: makeTerrainMaterial(uniforms, { lite }), patch: makeTerrainMaterial(uniforms, { offset: true, lite }) };
   disposables.push(mats.coarse, mats.patch);
   const LODS = { low: [[0, 170, 420], 130], medium: [[0, 240, 600], 190], high: [[0, 320, 820], 260] }[quality];
   const { group: terrain } = buildTerrainMeshes(data, mats, { lodDist: LODS[0], patchLodDist: LODS[1], castShadow: quality !== 'low' && def.terrainShadow !== false, castShadowLevels: quality === 'high' ? 2 : 1 });
@@ -93,7 +95,7 @@ export async function assembleWorld(def, scene, opts = {}) {
   root.add(flag.group, flag.cup);
   const sway = { uTime: { value: 0 }, uWindVec: { value: new THREE.Vector2(0.2, 0) } };
   if (def.holeFurniture !== false) root.add(makeHoleFurniture(def.holes, data.heightAt, teeSets, data));
-  const gorse = makeGorse(data, quality); root.add(gorse.group);
+  const gorse = makeGorse(data, quality); root.add(gorse.group); disposables.push(...gorse.geometries);
   const tufts = makeTufts(data, quality, sway); if (tufts) root.add(tufts);
   const nearTufts = def.nearGrass === false ? null : makeNearTufts(data, quality, tufts ? tufts.userData.mat : null, sway); if (nearTufts) root.add(nearTufts.mesh);
   const rocks = def.rocks === false ? null : makeRocks(data, def.coastSD, quality); if (rocks) root.add(rocks);

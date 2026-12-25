@@ -64,10 +64,24 @@ export class Session {
       this.round.players.forEach((p, i) => { if (i > 0) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.0214, 12, 8), new THREE.MeshBasicMaterial({ color: p.color })); scene.add(m); this.otherBalls[i] = m; } });
     }
     const a = deps.audio; try { a.setMuted(!app.settings.sound); a.setAmbience({ windSpeed: this.weather.wind.speed, nearSea: this.seaNear(), weather: this.weather.kind }); } catch (e) { console.warn(e); }
-    // warm-up render so the first frame after the loading screen is not black
     engine.camera.position.set(0, 50, 50);
+    await this.warmUp();
     screens.clear();
     if (this.practice) this.startPractice(); else this.beginHole(!!this.snapshot);
+  }
+
+  // Build every shader behind the loading screen, hidden objects included. Otherwise a phone stops for a moment
+  // the first time something appears, which is usually the ball trail at the instant of the first strike.
+  async warmUp() {
+    const { renderer, camera } = this.app.engine; let target = null;
+    try {
+      // the post chain draws the scene into a texture, and three.js builds different shaders for that
+      if (this.world.postProcessing) { target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); renderer.setRenderTarget(target); }
+      const ready = renderer.compileAsync(this.scene, camera);
+      renderer.setRenderTarget(null);
+      await Promise.race([ready, wait(5000)]);
+    } catch (e) { console.warn('[warmup]', e); }
+    renderer.setRenderTarget(null); target?.dispose();
   }
 
   // Time of day comes from setup (round and resume) or the last setup for practice. The world blends lights and sky.
@@ -883,7 +897,7 @@ export class Session {
     try { this.world?.dispose?.(); } catch (e) { console.warn(e); }
     this.golfer?.dispose(); this.vis?.dispose(); this.fx?.dispose(); this.env?.dispose(); this.hud?.dispose(); this.endModal?.node.remove(); this.holeCardEl?.remove(); clearTimeout(this.introTimer);
     this.otherBalls.forEach((m) => m && this.scene.remove(m));
-    this.stage?.remove(); this.swingCanvas?.remove();
+    this.swing?.dispose(); this.stage?.remove(); this.swingCanvas?.remove();
     this.app.gameRoot.querySelectorAll('.modal, .pass, .modal-screen').forEach((n) => n.remove());
     this.scene?.traverse((o) => { o.geometry?.dispose?.(); });
   }

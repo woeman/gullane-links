@@ -4,19 +4,25 @@
 // the golfer, the ball, the target line, or any HUD button on any viewport or handedness.
 import { vibrate } from '../ui/dom.js';
 import { activeTheme } from '../ui/themes.js';
+import { DRAG_TUNING, powerFromPull, flickStart, upSpeed, crossing, flickAngle, accuracyFromAngle, aimGain, flickSpeed } from './swing-math.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// accuracy is the RAW value -1..1 (physics halves it in relaxed). Pro: 0.2 already misses a drive ~28 yds,
+// so a decent flick (within ~6 degrees) stays inside +-0.15. Angles and wobble allowances are in swing-math.js.
 const TUNING = {
-  // accuracy is the RAW value -1..1 (physics halves it in relaxed). Pro: 0.2 already misses a drive ~28 yds,
-  // so a decent flick (within ~6 degrees) stays inside +-0.15.
-  relaxed: { sweetDeg: 8, maxDeg: 35, overErr: 0.25, slowMin: 0.96, noise: 0.0, meterT: 1.35, meterSweet: 0.045 },
-  pro: { sweetDeg: 3, maxDeg: 25, overErr: 0.35, slowMin: 0.88, noise: 0.03, meterT: 0.95, meterSweet: 0.018 },
+  relaxed: { ...DRAG_TUNING.relaxed, overErr: 0.25, slowMin: 0.96, noise: 0.0, meterT: 1.35, meterSweet: 0.045 },
+  pro: { ...DRAG_TUNING.pro, overErr: 0.35, slowMin: 0.88, noise: 0.03, meterT: 0.95, meterSweet: 0.018 },
 };
+const MIN_PULL = 20;       // px: a shorter pull is not a swing
+const CANCEL_PULL = 14;    // px: let go this close to the start and nothing is played
+const PAST_START = 10;     // px: pushing slowly up past the start by this much also plays the shot
+const TOUCH_LAG = 35;      // ms between the meter being drawn and a finger landing on glass
 
 export function createSwingInput({ stage, canvas, getOpts, onAim, onSwing, onCancel, onPower, onTick, onActiveChange }) {
   const ctx = canvas.getContext('2d');
   let dpr = 1, W = 0, H = 0;
-  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = stage.clientWidth; H = stage.clientHeight; canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; }
+  let clearance = null, clearanceAt = -1e9, blank = false;
+  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = stage.clientWidth; H = stage.clientHeight; canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; clearanceAt = -1e9; }
   addEventListener('resize', resize); resize();
 
   let g = null;          // active drag gesture
@@ -32,99 +38,109 @@ export function createSwingInput({ stage, canvas, getOpts, onAim, onSwing, onCan
     if (active !== wasActive) { wasActive = active; onActiveChange?.(active); }
   }
 
+  const stamp = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && Math.abs(now - t) < 500 ? t : now; };
+
   function down(e) {
     const o = getOpts(); if (!o.enabled) return;
     if (e.button !== undefined && e.button > 0) return;
+    if (g && !e.isPrimary) return; // a second finger or the side of the hand must not disturb the swing
     try { stage.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
-    if (o.style === 'meter' && meter && meter.phase !== 'idle') { meterTap(); g = { id: e.pointerId, phase: 'meterTap', sx: e.clientX, sy: e.clientY }; syncActive(); return; }
+    const t = stamp(e);
+    if (o.style === 'meter' && meter) { meterTap(t - (e.pointerType === 'touch' ? TOUCH_LAG : 0)); g = { id: e.pointerId, phase: 'meterTap', sx: e.clientX, sy: e.clientY }; syncActive(); return; }
     // pull length for 100%: responsive across phone portrait/landscape, tablet and desktop, always reachable
     const room = Math.max(48, H - e.clientY - 22);
     const ideal = clamp(H * 0.28, 96, 210);
     const range = Math.min(ideal, room);
-    g = { id: e.pointerId, phase: 'pending', sx: e.clientX, sy: e.clientY, lx: e.clientX, range, samples: [{ x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now() }], power: 0, bottom: null };
+    g = { id: e.pointerId, phase: 'pending', sx: e.clientX, sy: e.clientY, lx: e.clientX, lt: t, range, samples: [{ x: e.clientX, y: e.clientY, t }], power: 0, bottom: null };
   }
   function move(e) {
-    if (!g || e.pointerId !== g.id) return;
-    const o = getOpts(); const x = e.clientX, y = e.clientY, t = e.timeStamp || performance.now();
-    g.samples.push({ x, y, t }); if (g.samples.length > 40) g.samples.shift();
+    if (!g || e.pointerId !== g.id || !g.samples) return;
+    // phones report the finger more often than the screen refreshes: use every point, or a quick flick is only 3 or 4
+    const all = e.getCoalescedEvents?.() || [];
+    if (all.length > 1) { for (const c of all) { if (!g) return; feed(c.clientX, c.clientY, stamp(c)); } } else feed(e.clientX, e.clientY, stamp(e));
+  }
+  function feed(x, y, t) {
+    const o = getOpts(); const prev = g.samples[g.samples.length - 1];
+    if (t < prev.t || (x === prev.x && y === prev.y)) return;
+    g.samples.push({ x, y, t }); if (g.samples.length > 90) g.samples.shift();
     const dx = x - g.sx, dy = y - g.sy;
     if (g.phase === 'pending') {
       if (Math.hypot(dx, dy) < 10) return;
-      if (o.style === 'drag' && dy > 0 && Math.abs(dy) > Math.abs(dx) * 0.8) { g.phase = 'back'; syncActive(); }
-      else g.phase = 'aim';
+      if (o.style === 'drag' && dy > 0 && dy > Math.abs(dx) * 0.7) { g.phase = 'back'; syncActive(); }
+      else { g.phase = 'aim'; g.lx = x; g.lt = t; return; } // aim from here, so the view does not jump
     }
-    if (g.phase === 'aim') { onAim(x - g.lx); g.lx = x; return; }
-    if (g.phase === 'back') {
-      const pull = Math.max(0, y - g.sy);
-      const vy = velY(); // px/ms, negative = moving up
-      const prev = g.samples[g.samples.length - 2]; const stepUp = prev ? prev.y - y : 0; // px moved up since the last event
-      const fast = vy < -0.35 || stepUp > 16; // a flick, not a slow power adjustment
-      // slow thumbs: pushing back up past the start point is a swing too (the slow tempo costs a little power)
-      // peak = where the latest downward pull turned round (a slow rise adjusts the gauge, but the swing starts from here)
-      const raw = y - g.sy; const rising = g.lastPull !== undefined && raw < g.lastPull - 0.5;
-      if (!g.peak || pull >= g.peak.pull || (!rising && g.wasRising && raw > g.lastPull + 0.5)) g.peak = { x, y, pull, power: pull <= g.range ? pull / g.range : 1 + Math.min(0.05, ((pull - g.range) / g.range) * 0.25), t };
-      if (raw !== g.lastPull) g.wasRising = rising; g.lastPull = raw;
-      const pastStart = g.peak && g.peak.pull > 25 && y < g.sy - 18;
-      if (pastStart && !(fast && g.bottom && g.bottom.pull > 25)) { g.bottom = g.peak; g.phase = 'forward'; g.fwdStart = g.peak.t; }
-      else if (g.bottom && g.bottom.pull > 25 && fast && g.bottom.y - y > 12) { g.phase = 'forward'; g.fwdStart = g.bottom.t; }
-      else {
-        g.power = pull <= g.range ? pull / g.range : 1 + Math.min(0.05, ((pull - g.range) / g.range) * 0.25);
-        if (!g.bottom || pull >= g.bottom.pull || !fast) g.bottom = { x, y, pull, power: g.power, t };
-        const tick = Math.floor(g.power * 10);
-        if (tick !== lastTick) { const crossed = lastTick < 10 && tick >= 10; lastTick = tick; onTick?.(g.power, crossed); vibrate(g.power > 1 ? (crossed ? [18, 40, 18] : 14) : 5); }
-        g.nearStart = pull < 14 && g.bottom && g.bottom.pull > 25;
-        onPower?.(g.power);
-      }
-    }
-    if (window.__swingLog) window.__swingLog.push([g.phase, Math.round(y - g.sy), g.peak ? Math.round(g.peak.pull) : null, g.bottom ? Math.round(g.bottom.pull) : null]);
-    if (g.phase === 'forward') {
-      if (y <= g.sy) strike(x, y, t);
-    }
+    if (g.phase === 'aim') { const d = x - g.lx; if (d) onAim(d * aimGain(Math.abs(d) / Math.max(4, t - g.lt))); g.lx = x; g.lt = t; return; }
+    if (g.phase === 'forward' && y >= g.bottom.y) { g.phase = 'back'; g.peak = null; } // changed your mind: pulling down again
+    if (g.phase === 'back') pullBack(x, y, t);
+    if (g && g.phase === 'forward' && y <= g.sy) { const c = crossing(prev, { x, y, t }, g.sy); strike(c.x, c.y, c.t); }
   }
+  function pullBack(x, y, t) {
+    const raw = y - g.sy, pull = Math.max(0, raw);
+    // peak: where the latest downward pull turned round. A slow rise lowers the gauge, but a slow swing starts from here.
+    const rising = g.lastPull !== undefined && raw < g.lastPull - 0.5;
+    if (!g.peak || pull >= g.peak.pull || (!rising && g.wasRising && raw > g.lastPull + 0.5)) g.peak = { x, y, pull, power: powerFromPull(pull, g.range), t };
+    if (raw !== g.lastPull) g.wasRising = rising; g.lastPull = raw;
+    if (upSpeed(g.samples) > flickSpeed(0)) {
+      const from = flickStart(g.samples), fromPull = from.y - g.sy;
+      if (fromPull > MIN_PULL && upSpeed(g.samples) > flickSpeed(fromPull) && from.y - y > Math.min(12, fromPull * 0.4)) { begin({ ...from, pull: fromPull, power: powerFromPull(fromPull, g.range) }); return; }
+    }
+    // slow thumbs: pushing back up past the start point is a swing too (the slow tempo costs a little power)
+    if (g.peak.pull > MIN_PULL && y < g.sy - PAST_START) { begin(g.peak); return; }
+    g.power = powerFromPull(pull, g.range);
+    const tick = Math.floor(g.power * 10 + 1e-6);
+    if (tick !== lastTick) { const crossed = lastTick < 10 && tick >= 10; lastTick = tick; onTick?.(g.power, crossed); vibrate(crossed ? [18, 40, 18] : g.power > 1 ? 14 : 5); }
+    g.nearStart = pull < CANCEL_PULL && g.peak.pull > MIN_PULL;
+    onPower?.(g.power);
+  }
+  function begin(bottom) { g.bottom = bottom; g.phase = 'forward'; g.nearStart = false; onPower?.(bottom.power); }
   function up(e) {
     if (!g || e.pointerId !== g.id) return;
     const o = getOpts();
-    if (g.phase === 'pending' && o.style === 'meter' && o.enabled && (!meter || meter.phase === 'idle')) startMeter();
+    // a quick flick can end with the release event alone
+    if (g.samples && g.phase !== 'pending' && g.phase !== 'aim') { feed(e.clientX, e.clientY, stamp(e)); if (!g) return; }
+    if (g.phase === 'pending' && o.style === 'meter' && o.enabled && !meter) startMeter(stamp(e));
     else if (g.phase === 'back') {
-      // a quick flick can end with the release event alone: count it if the thumb came back up most of the way, fast
-      const y = e.clientY, t = e.timeStamp || performance.now(); const b = g.bottom;
-      if (b && b.pull > 25 && b.y - y > b.pull * 0.5 && t - b.t < 260 && !g.nearStart) strike(e.clientX, y, t);
-      else if (g.nearStart) onCancel?.('Released at the start, so no shot was played.');
+      if (g.nearStart) onCancel?.('Released at the start, so no shot was played.');
       else if (g.power > 0.06) onCancel?.('Flick upward to swing. Drag back to the start to cancel.'); else onCancel?.(null);
-    }
-    else if (g.phase === 'forward') {
-      const x = e.clientX, y = e.clientY; const travelled = g.bottom.y - y;
-      if (travelled > g.bottom.pull * 0.45) strike(x, y, e.timeStamp || performance.now()); else onCancel?.('Swing cancelled.');
+    } else if (g.phase === 'forward') {
+      // thumbs often leave the glass before they are all the way back up
+      const last = g.samples[g.samples.length - 1];
+      if (g.bottom.y - last.y > g.bottom.pull * 0.4) { strike(last.x, last.y, last.t); return; }
+      onCancel?.('Swing cancelled.');
     }
     g = null;
     syncActive();
   }
-  function velY() {
-    const s = g.samples; const now = s[s.length - 1]; let i = s.length - 1;
-    while (i > 0 && now.t - s[i - 1].t < 70) i--;
-    const a = s[Math.max(0, i - 1)]; const dt = Math.max(1, now.t - a.t); return (now.y - a.y) / dt;
+  // the system took the touch away (a call, a notification, the app switcher): put the club back down
+  function lost(e) {
+    if (!g || e.pointerId !== g.id) return;
+    const swinging = g.phase === 'back' || g.phase === 'forward'; g = null; syncActive();
+    if (swinging) onCancel?.(null);
   }
   function strike(x, y, t) {
     const o = getOpts(); const tune = T(); const b = g.bottom;
-    const fdx = x - b.x, fdy = Math.max(1, b.y - y);
-    const ang = (Math.atan2(fdx, fdy) * 180) / Math.PI;
-    let acc = Math.abs(ang) <= tune.sweetDeg ? ang / tune.sweetDeg * 0.04 : Math.sign(ang) * clamp((Math.abs(ang) - tune.sweetDeg) / (tune.maxDeg - tune.sweetDeg), 0, 1) * 0.96 + Math.sign(ang) * 0.04;
-    const dur = Math.max(1, t - (g.fwdStart || b.t)); const speed = (fdy / dur) / (g.range / 1000); // ranges per second
+    let acc = accuracyFromAngle(flickAngle({ x: g.sx, y: g.sy }, b, { x, y }, tune), tune);
+    const speed = (Math.max(1, b.y - y) / Math.max(1, t - b.t)) / (g.range / 1000); // ranges per second
     let power = b.power;
     if (!o.putting) power *= clamp(tune.slowMin + (1 - tune.slowMin) * (speed / 3), tune.slowMin, 1);
     if (b.power > 1) acc += (Math.random() < 0.5 ? -1 : 1) * ((b.power - 1) / 0.05) * tune.overErr;
     acc += (Math.random() * 2 - 1) * tune.noise;
     acc = clamp(acc, -1, 1);
     flash = { t: performance.now(), sx: g.sx, sy: g.sy, bx: b.x, by: b.y, ex: x, ey: y, range: g.range, power: b.power, acc };
-    g.phase = 'struck'; g = null; syncActive(); vibrate(Math.abs(acc) < 0.06 && !o.putting ? [12, 30, 30] : 25);
+    g = null; lastTick = 0; syncActive(); vibrate(Math.abs(acc) < 0.06 && !o.putting ? [12, 30, 30] : 25);
     onSwing({ power: clamp(power, 0.02, 1.05), accuracy: acc, rawPower: b.power, tempo: speed });
   }
   // ---- meter ----
-  function startMeter() { meter = { phase: 'up', t0: performance.now(), v: 0, power: 0 }; syncActive(); onPower?.(0); }
-  function meterTap() {
-    if (!meter) return;
-    if (meter.phase === 'up') { meter.power = Math.min(1.05, meter.v); meter.phase = 'down'; meter.t0 = performance.now(); meter.from = meter.v; vibrate(8); onTick?.(meter.power); }
-    else if (meter.phase === 'down') finishMeter(meter.v);
+  // The needle is worked out from the time of the tap itself, not from the last frame drawn, so a slow frame can't spoil a good tap.
+  function startMeter(t) { meter = { phase: 'up', t0: t, v: 0, power: 0 }; syncActive(); onPower?.(0); }
+  function meterValue(t) {
+    const u = Math.max(0, t - meter.t0) / 1000 / T().meterT;
+    return meter.phase === 'up' ? Math.min(1.05, u * 1.05) : meter.from - u * 1.05 * 1.1;
+  }
+  function meterTap(t) {
+    meterUpdate(t); if (!meter) return; // it had already run out
+    if (meter.phase === 'up') { meter.power = meter.v; meter.phase = 'down'; meter.t0 = t; meter.from = meter.v; vibrate(8); onTick?.(meter.power); }
+    else finishMeter(meter.v);
   }
   function finishMeter(v) {
     const tune = T(); const sweet = tune.meterSweet;
@@ -135,27 +151,41 @@ export function createSwingInput({ stage, canvas, getOpts, onAim, onSwing, onCan
     flash = { t: performance.now(), meter: true, power, acc, v };
     onSwing({ power: Math.max(0.02, power), accuracy: acc, rawPower: power });
   }
-  function meterUpdate() {
-    if (!meter) return; const tune = T(); const now = performance.now(); const u = (now - meter.t0) / 1000 / tune.meterT;
-    if (meter.phase === 'up') { meter.v = Math.min(1.05, u * 1.05); onPower?.(meter.v); if (u >= 1.25) { meter.power = 1.05; meter.phase = 'down'; meter.t0 = now; meter.from = 1.05; } }
-    else if (meter.phase === 'down') { meter.v = meter.from - u * 1.05 * 1.1; if (meter.v < -0.12) finishMeter(-0.12); }
+  function meterUpdate(now = performance.now()) {
+    if (!meter) return; const full = T().meterT * 1000;
+    if (meter.phase === 'up') {
+      meter.v = meterValue(now); onPower?.(meter.v);
+      if (now - meter.t0 >= full * 1.25) { meter.power = 1.05; meter.phase = 'down'; meter.t0 += full * 1.25; meter.from = 1.05; }
+    }
+    if (meter.phase === 'down') { meter.v = Math.min(meter.from, meterValue(now)); if (meter.v < -0.12) finishMeter(-0.12); }
   }
 
   stage.addEventListener('pointerdown', down);
   stage.addEventListener('pointermove', move);
   stage.addEventListener('pointerup', up);
-  stage.addEventListener('pointercancel', () => { g = null; syncActive(); });
+  stage.addEventListener('pointercancel', lost);
+  // iPhone: without this a swing near the edge can turn into the browser's back gesture, and a long hold into text selection
+  stage.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+
+  // Reading the HUD's position makes the browser lay the page out, so the gauge looks for free space a few times a second.
+  function getClearance(o) {
+    const now = performance.now();
+    if (now - clearanceAt > 200) { clearance = o.getClearance?.() || null; clearanceAt = now; }
+    return clearance;
+  }
 
   function draw() {
     meterUpdate();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    lastGaugeRect = null;
     const o = getOpts();
     const dragging = !!(g && (g.phase === 'back' || g.phase === 'forward'));
     const showingMeter = !!(meter || (o.enabled && o.style === 'meter') || (flash && flash.meter));
     const showingFlashDrag = !!(flash && !flash.meter);
-    if (!dragging && !showingMeter && !showingFlashDrag) return;
-    const cl = o.getClearance?.() || null;
+    const idle = !dragging && !showingMeter && !showingFlashDrag;
+    if (idle && blank) return; // an untouched canvas costs the phone nothing
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    lastGaugeRect = null; blank = idle;
+    if (idle) { clearanceAt = -1e9; return; }
+    const cl = getClearance(o);
     const tc = activeTheme().canvas;
     if (dragging) drawGauge(g.sx, g.sy, g.range, g.phase === 'forward' ? g.bottom.power : g.power, o, g, cl, tc);
     if (showingMeter) drawMeter(o, flash && flash.meter ? flash : null, cl, tc);
@@ -509,7 +539,8 @@ export function createSwingInput({ stage, canvas, getOpts, onAim, onSwing, onCan
   return {
     draw, resize,
     reset() { g = null; meter = null; lastGaugeRect = null; syncActive(); },
-    get busy() { return !!(g && g.phase !== 'pending' && g.phase !== 'aim') || !!(meter); },
+    dispose() { removeEventListener('resize', resize); },
+    get busy() { return !!(g && g.phase !== 'pending' && g.phase !== 'aim') || !!meter; },
     get gaugeRect() { return lastGaugeRect ? { ...lastGaugeRect } : null; },
   };
 }

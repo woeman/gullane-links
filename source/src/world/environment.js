@@ -193,7 +193,7 @@ export function makeSky(sunDir, quality = 'medium') {
     },
   });
   const m = new THREE.Mesh(geo, mat);
-  m.frustumCulled = false; m.renderOrder = -10; m.name = 'sky';
+  m.frustumCulled = false; m.renderOrder = 4; m.name = 'sky'; // last of the opaque objects (DRAW_ORDER in terrain-mesh.js): sits on the far plane, so hidden sky is never shaded
   return m;
 }
 
@@ -343,7 +343,7 @@ export function makeSea(sunDir, coastTex, noiseTex) {
   const m = new THREE.Mesh(geo, mat);
   m.position.y = 0;
   m.frustumCulled = false; m.name = 'sea';
-  m.renderOrder = -1;
+  m.renderOrder = 3; // after the ground, see DRAW_ORDER in terrain-mesh.js
   return m;
 }
 
