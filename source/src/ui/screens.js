@@ -6,6 +6,7 @@ import { WEATHER } from '../game/weather.js';
 import { titleScene, loadingScene, headerScene, modeArt, weatherArt, timeOfDayArt, difficultyArt, teeMarker, emblem, attachParallax } from './art.js';
 import { THEME_ORDER, THEMES, activeTheme, resolveTheme, themePreviewArt } from './themes.js';
 import { deps } from '../game/deps.js';
+import { LINKS_LORE } from '../caddie/lore.js';
 import { getPortrait as stubPortrait } from '../game/stubs/portrait.js';
 
 const portrait = (m) => { try { return (deps.getPortrait || stubPortrait)(m); } catch { return stubPortrait(m); } };
@@ -24,6 +25,7 @@ const TIPS = [
   'Gullane Hill: the view from the 7th tee is one of the best in Scotland.',
   'Two-tap meter fan? Switch swing style in Settings.',
   'Pass the phone between players: furthest from the hole plays first.',
+  ...LINKS_LORE,
 ];
 export const ART = { loading: 'art/loading.png', title: 'art/title.png' };
 
@@ -131,7 +133,7 @@ export function settingsPanel(settings, onChange, onBack, inGame = false) {
       h('section', { class: 'set-sec' }, h('h3', {}, 'Swing style'), segmented([{ value: 'drag', label: 'Drag & flick', sub: 'Pull down, flick up' }, { value: 'meter', label: 'Two-tap meter', sub: 'Tap, tap, tap' }], settings.swingStyle, set('swingStyle'))),
       h('section', { class: 'set-sec' }, h('h3', {}, 'Graphics quality'), segmented(['auto', 'low', 'medium', 'high'].map((q) => ({ value: q, label: q[0].toUpperCase() + q.slice(1) })), settings.quality, set('quality')),
         h('div', { class: 'note' }, 'Quality changes apply from the next round.')),
-      h('section', { class: 'set-sec toggles' }, toggle('Sound', settings.sound, set('sound')), toggle('Hole flyover', settings.flyover, set('flyover')), toggle('Left-handed layout', settings.leftHanded, set('leftHanded')))));
+      h('section', { class: 'set-sec toggles' }, toggle('Sound', settings.sound, set('sound')), toggle('Hamish speaks', settings.voice, set('voice')), toggle('Hole flyover', settings.flyover, set('flyover')), toggle('Left-handed layout', settings.leftHanded, set('leftHanded')))));
 }
 
 function profilePanel(names, profileFor, onBack, pick) {

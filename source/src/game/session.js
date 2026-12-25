@@ -16,6 +16,7 @@ import { createHud } from '../ui/hud.js';
 import { renderScorecard } from '../ui/scorecard.js';
 import { modal, passScreen, settingsPanel } from '../ui/screens.js';
 import { h, icon, fmtVsPar, LIE_NAMES } from '../ui/dom.js';
+import { voice } from '../caddie/voice.js';
 import { headerScene, emblem, confetti } from '../ui/art.js';
 
 const YD = 0.9144;
@@ -57,6 +58,7 @@ export class Session {
     this.fx = createEffects(scene, engine);
     this.rig = createCameraRig(engine.camera, () => this.world);
     this.golfer = createGolfer(scene);
+    voice.setNames(this.cfg.names);
     this.otherBalls = [];
     this.buildUi();
     if (!this.practice) {
@@ -159,7 +161,8 @@ export class Session {
       const intro = this.caddie.holeIntro({ hole, teeSet: this.cfg.teeSet, wind: this.weather.wind, weather: this.weather.kind, playerName: r.players[r.teeOrder[0]].name, holeYards: yards, ...this.introCtx(r.teeOrder[0]) });
       const lines = intro.lines?.length ? intro.lines : [intro.text];
       const closeCard = this.showHoleCard(hole, yards, lines[0], intro.mood);
-      if (lines.length > 1) this.introTimer = setTimeout(() => this.hud.sayQueue(lines.slice(1), intro.mood), 2600);
+      const spoken = voice.say(lines[0]);
+      if (lines.length > 1) this.introTimer = setTimeout(() => this.hud.sayQueue(lines.slice(1), intro.mood), Math.max(2600, spoken + 200));
       this.introSaid = r.cursor;
       const pts = hole.pathPoints.map((p) => p.clone());
       // end the flyover exactly where the first shot's golfer view will be
@@ -697,6 +700,7 @@ export class Session {
       h('div', { class: 'note' }, 'Round saved to your profile.'));
     this.endModal = modal(this.app.gameRoot, { title: 'Round complete', content, cls: 'end', onClose: () => this.app.exitToMenu() });
     if (anyPb) confetti(this.app.gameRoot);
+    if (sumText) voice.say(sumText.text);
   }
 
   // ---------- practice ----------

@@ -10,8 +10,8 @@
 //   story    - a yarn or a bit of banter (clearly framed as such)
 // Every line is <= 88 characters so it can follow a short header in one phone speech bubble.
 // Facts kept to what is true; anything fanciful is a yarn ("so they say", "my granda swore...").
-// Bunkers in the game are pot bunkers in the drive zone (about 220-260 yds from the back tee), cross bunkers
-// and par-5 lay-up bunkers, so the advice stays generic about them.
+// Bunkers sit at their real, mapped positions, so lines about them name a hole's actual bunkers (or stay generic).
+// Slopes, bunkers and stroke indices here were checked against the laser survey and the men's card (Dec 2026).
 
 export const NOTE_CATEGORIES = ['tee', 'wind', 'colour', 'approach', 'green', 'story'];
 
@@ -32,7 +32,7 @@ const G1 = {
     tee: [
       "Now the climb up Gullane Hill begins. The second shot plays uphill, so take a club more.",
       "Windygate by name, and the wind's usually got something to say about it.",
-      "Pot bunkers wait in the drive zone, about 220 to 260 from the back. Know your carry.",
+      "Just the one pot bunker on this hole, a wee bit short of the green. Dinnae visit!",
     ],
     wind: ["Usual wind's in your face, off the left. It'll push the ball right, so start it left."],
     colour: ["From here up, the views just keep getting better. Worth the puff."],
@@ -53,7 +53,7 @@ const G1 = {
   },
   4: {
     tee: [
-      "No water, dinnae fret! Short par 3, but the green's ringed with sand like a wee island.",
+      "No water, dinnae fret! Just a short par 3, with two bunkers keeping an eye on the green.",
       "Middle of the green is a braw result here. Let the others go chasing flags.",
     ],
     wind: ["The usual breeze comes across from the left. Aim a touch left and let it drift."],
@@ -63,7 +63,7 @@ const G1 = {
   },
   5: {
     tee: [
-      "One of the toughest on the card, and it climbs. Club up for the second.",
+      "Stroke index 1, the hardest hole on the card, and it climbs. Club up for the second.",
       "A par here is like a birdie anywhere else. Fairway first, then we'll see.",
     ],
     wind: ["The usual wind helps here, off the right. A few free yards for ye."],
@@ -97,7 +97,7 @@ const G1 = {
   },
   8: {
     tee: [
-      "A long par 4 heading down toward the sea. Ye'll hear the gulls before ye see them.",
+      "A long par 4 with the sea out ahead. Ye'll hear the gulls before ye see them.",
       "Fit for a king if ye find the fairway. The ground runs, so allow for plenty of bounce.",
     ],
     wind: ["The usual wind's right behind here. Big drive, and it'll run and run."],
@@ -113,7 +113,7 @@ const G1 = {
     ],
     wind: ["Usual wind's in your face, off the left. Extra club, and dinnae force it."],
     colour: ["Turn round at the green and look at the sea. Never gets old."],
-    green: ["Green's a touch uphill, so give your putts a wee bit more."],
+    green: ["The green sits below the tee, so the ball drops in soft. Then it's all about the pace."],
     story: ["Corbies are clever birds. They watch where your ball goes better than I do."],
   },
   10: {
@@ -128,14 +128,14 @@ const G1 = {
   },
   11: {
     tee: [
-      "Stroke index 1, the hardest hole on the card. A bogey here is no' a disgrace.",
+      "A big strong par 4, running down to the low ground. A bogey here is no' a disgrace.",
       "Down toward the dunes and the beach. Play it as a par 5 if need be.",
     ],
     wind: ["Usual wind's behind, off the left. Helps the drive, but it'll run into trouble."],
     colour: ["Listen. That's the sea and the gulls. Nae traffic, nae bother."],
     approach: ["Downhill approach toward the shore. The ball will release, so land it short."],
     green: ["Green's near the shore and the wind gusts. Smooth stroke, steady head."],
-    story: ["Who was Maggie? Nobody will tell me. I like to think she was a caddie too."],
+    story: ["A loup's a leap, in Scots. Who was Maggie, and what did she jump? Nobody will tell me."],
   },
   12: {
     tee: [
@@ -211,7 +211,7 @@ const G1 = {
 
 const G2 = {
   1: {
-    tee: ["The No. 2, laid out by Willie Park Jr. in 1898. Same hill, same sea air as the No. 1."],
+    tee: ["The No. 2, laid out by Willie Park Junior in 1898. Same hill, same sea air as the No. 1."],
     wind: ["Usual south-westerly is in your face to start. Keep it low and in play."],
     colour: ["Village behind us, the hill ahead. The two courses share all this bonnie land."],
     approach: ["Get the pitch to the middle of the green and start with a par."],
@@ -246,7 +246,7 @@ const G2 = {
   },
   7: {
     tee: ["Out west now, and a wee bit downhill. Find the short grass."],
-    wind: ["Into the usual breeze, off the left. Keep it low."],
+    wind: ["The usual breeze comes across from the left. Start it left and let it drift."],
     green: ["Sea breeze can push a slow putt, so be firm."],
   },
   8: {
@@ -289,7 +289,7 @@ const G2 = {
   },
   15: {
     tee: ["Shortest hole on the card by the index. Dinnae get greedy."],
-    wind: ["The usual wind's behind ye. Less club, and land it on the front."],
+    wind: ["Usual wind's behind, but it's uphill. The one cancels the other, so trust the yardage."],
     green: ["Short hole, real birdie chance. Make a confident stroke."],
   },
   16: {
@@ -342,5 +342,5 @@ export function getHoleNote(number, rng = Math.random, courseId = 'gullane-1') {
 
 /** Legacy shape: [{ number, name, lines }] for Gullane No. 1. */
 const G1_NAMES = ['The First', 'Windygate', 'Racecourse', 'Island', "Murray's Hill", 'Roundel', "Queen's Head", "King's Chair", 'Corbie',
-  'Thucket Knowe', "Maggie's Loop", 'The Valley', 'Hole Across', 'The Shelter', 'Pumphouse', 'Traprain', 'Hilltop', 'Kirklands'];
+  'Thucket Knowe', "Maggie's Loup", 'The Valley', 'Hole Across', 'The Shelter', 'Pumphouse', 'Traprain', 'Hilltop', 'Kirklands'];
 export const GULLANE1_NOTES = G1_NAMES.map((name, i) => ({ number: i + 1, name, lines: getHoleNotes(i + 1) }));
