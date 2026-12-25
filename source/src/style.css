@@ -1058,6 +1058,9 @@ canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   padding: 14px 24px; border-radius: var(--r-modal); box-shadow: var(--shadow-modal);
   max-width: calc(100% - 32px); animation: pop .35s ease-out;
 }
+/* the golfer's reaction shot: the card sits below the chest so the face is in view */
+.reaction-cam .hud-msg { top: 66%; }
+@media (max-height: 520px) { .reaction-cam .hud-msg { top: 60%; } }
 .hud-msg .msg-title { font-size: 28px; font-weight: 800; font-family: var(--font-display); text-transform: var(--head-transform); }
 .hud-msg .msg-sub { font-size: 15px; opacity: .9; margin-top: 4px; }
 .hud-msg.great .msg-title { color: var(--hud-msg-great); }
