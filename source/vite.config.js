@@ -28,4 +28,16 @@ function hamishVoice(file = new URL('./voice/hamish.voice', import.meta.url)) {
   };
 }
 
-export default defineConfig({ base: './', plugins: [viteSingleFile(), hamishVoice()], build: { target: 'es2020', chunkSizeWarningLimit: 4000 } });
+// opus-decoder carries its WebAssembly as text full of control characters. Browsers drop some of those (NUL) from a script inside a
+// page, which breaks the decoder, so store that text as base64 instead.
+function plainTextWasm() {
+  return {
+    name: 'plain-text-wasm', enforce: 'pre', apply: 'build',
+    transform(code, id) {
+      if (!/node_modules\/(opus-decoder|@wasm-audio-decoders)\//.test(id) || !code.includes('dynEncode')) return null;
+      return { code: code.replace(/String\.raw`(dynEncode[^`]*)`/g, (_, s) => `atob("${Buffer.from(s, 'latin1').toString('base64')}")`), map: null };
+    },
+  };
+}
+
+export default defineConfig({ base: './', plugins: [plainTextWasm(), viteSingleFile(), hamishVoice()], build: { target: 'es2020', chunkSizeWarningLimit: 4000 } });

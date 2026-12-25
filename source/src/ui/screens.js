@@ -133,7 +133,8 @@ export function settingsPanel(settings, onChange, onBack, inGame = false) {
       h('section', { class: 'set-sec' }, h('h3', {}, 'Swing style'), segmented([{ value: 'drag', label: 'Drag & flick', sub: 'Pull down, flick up' }, { value: 'meter', label: 'Two-tap meter', sub: 'Tap, tap, tap' }], settings.swingStyle, set('swingStyle'))),
       h('section', { class: 'set-sec' }, h('h3', {}, 'Graphics quality'), segmented(['auto', 'low', 'medium', 'high'].map((q) => ({ value: q, label: q[0].toUpperCase() + q.slice(1) })), settings.quality, set('quality')),
         h('div', { class: 'note' }, 'Quality changes apply from the next round.')),
-      h('section', { class: 'set-sec toggles' }, toggle('Sound', settings.sound, set('sound')), toggle('Hamish speaks', settings.voice, set('voice')), toggle('Hole flyover', settings.flyover, set('flyover')), toggle('Left-handed layout', settings.leftHanded, set('leftHanded')))));
+      h('section', { class: 'set-sec toggles' }, toggle('Sound', settings.sound, set('sound')), toggle('Hamish speaks', settings.voice, set('voice')), toggle('Hole flyover', settings.flyover, set('flyover')), toggle('Left-handed layout', settings.leftHanded, set('leftHanded'))),
+      h('div', { class: 'note' }, 'Hamish has a made-up, computer-generated voice. It is a blend built from the CSTR VCTK Corpus (University of Edinburgh, CC BY 4.0) and spoken with Qwen3-TTS.')));
 }
 
 function profilePanel(names, profileFor, onBack, pick) {

@@ -2,25 +2,16 @@
 
   python tools/voice/build-pack.py lines.json clips/ voice/hamish.voice [kbps]
 
-Each clip is trimmed, levelled, warmed slightly and encoded as mono Opus. Needs ffmpeg with libopus, numpy and soundfile.
+Phrases without a WAV file keep the recording they already have in the output file, so only new phrases need recording.
+Phrases no longer in lines.json are dropped. Each clip is trimmed, levelled, warmed slightly and encoded as mono Opus. Needs ffmpeg with libopus, numpy and soundfile.
 """
 import json, os, struct, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, soundfile as sf
 
+from speakable import clip_id, file_name as name
+
 RATE = 24000
-
-
-def clip_id(phrase):
-    h = 0x811C9DC5
-    b = phrase.encode('utf-16-le')
-    for i in range(0, len(b), 2):
-        h = ((h ^ (b[i] | b[i + 1] << 8)) * 0x01000193) & 0xFFFFFFFF
-    return h
-
-
-def name(phrase):
-    return np.base_repr(clip_id(phrase), 36).lower() + '.wav'
 
 
 def trim(x, lead=0.03, tail=0.09):
@@ -69,6 +60,7 @@ def ogg_packets(b):
 def encode(path, kbps):
     x, sr = sf.read(path, dtype='float32')
     assert sr == RATE, (path, sr)
+    assert np.abs(x).max() > 0.02, f'{path} is silent, record it again'
     x = level(trim(x))
     r = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-af', 'highpass=f=70,equalizer=f=180:t=q:w=0.9:g=1.5',
                         '-c:a', 'libopus', '-application', 'voip', '-b:a', f'{kbps}k', '-vbr', 'on', '-compression_level', '10', '-frame_duration', '60', '-f', 'ogg', '-'],
@@ -76,21 +68,38 @@ def encode(path, kbps):
     return b''.join(struct.pack('<H', len(p)) + p for p in ogg_packets(r.stdout)), len(x)
 
 
+def read_pack(path):
+    """{id: (bytes, samples)} of an existing pack."""
+    if not os.path.exists(path):
+        return {}
+    b = open(path, 'rb').read()
+    n = struct.unpack_from('<I', b, 4)[0]
+    at, out = 8 + n * 12, {}
+    for i in range(n):
+        cid, size, samples = struct.unpack_from('<III', b, 8 + i * 12)
+        out[cid] = (b[at:at + size], samples)
+        at += size
+    return out
+
+
 def main():
     lines, clips, out = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
     kbps = float(sys.argv[4]) if len(sys.argv) > 4 else 14
-    have = [l for l in lines if os.path.exists(os.path.join(clips, name(l)))]
-    ids = [clip_id(l) for l in have]
-    assert len(set(ids)) == len(ids), 'two phrases share an id'
+    assert len({clip_id(l) for l in lines}) == len(lines), 'two phrases share an id'
+    pack, old = {}, read_pack(out)
+    fresh = [l for l in lines if os.path.exists(os.path.join(clips, name(l)))]
     with ThreadPoolExecutor(4) as ex:
-        enc = list(ex.map(lambda l: encode(os.path.join(clips, name(l)), kbps), have))
-    table = b''.join(struct.pack('<III', i, len(b), n) for i, (b, n) in zip(ids, enc))
-    data = b'HMV1' + struct.pack('<I', len(have)) + table + b''.join(b for b, _ in enc)
+        pack = dict(zip(map(clip_id, fresh), ex.map(lambda l: encode(os.path.join(clips, name(l)), kbps), fresh)))
+    kept = {clip_id(l): old[clip_id(l)] for l in lines if clip_id(l) in old and clip_id(l) not in pack}
+    pack.update(kept)
+    table = b''.join(struct.pack('<III', i, len(b), n) for i, (b, n) in pack.items())
+    data = b'HMV1' + struct.pack('<I', len(pack)) + table + b''.join(b for b, _ in pack.values())
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     open(out, 'wb').write(data)
-    print(f'{len(have)} of {len(lines)} phrases, {sum(n for _, n in enc) / RATE / 60:.1f} min, {len(data) / 1e6:.2f} MB')
-    if len(have) < len(lines):
-        print('missing:', [l for l in lines if l not in set(have)][:10])
+    print(f'{len(pack)} of {len(lines)} phrases ({len(kept)} kept from before), {sum(n for _, n in pack.values()) / RATE / 60:.1f} min, {len(data) / 1e6:.2f} MB')
+    missing = [l for l in lines if clip_id(l) not in pack]
+    if missing:
+        print('missing:', missing[:10])
 
 
 main()

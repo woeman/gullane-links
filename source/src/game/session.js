@@ -17,6 +17,7 @@ import { renderScorecard } from '../ui/scorecard.js';
 import { modal, passScreen, settingsPanel } from '../ui/screens.js';
 import { h, icon, fmtVsPar, LIE_NAMES } from '../ui/dom.js';
 import { voice } from '../caddie/voice.js';
+import { PAUSE_LINES } from '../caddie/lore.js';
 import { headerScene, emblem, confetti } from '../ui/art.js';
 
 const YD = 0.9144;
@@ -773,7 +774,9 @@ export class Session {
     const close = () => { this.paused = false; };
     const btn = (label, fn, cls = '') => h('button', { class: `btn ${cls}`, type: 'button', onClick: fn }, h('span', {}, label));
     let m;
+    voice.hush();
     const content = h('div', { class: 'pause-menu' },
+      h('p', { class: 'pause-line' }, PAUSE_LINES[Math.floor(Math.random() * PAUSE_LINES.length)]),
       btn('Resume', () => m.close(), 'primary'),
       !this.practice ? btn('Scorecard', () => { m.close(); this.showScorecard(); }) : null,
       !this.practice && this.state === 'aim' ? btn('Pick up ball (this hole)', () => { m.close(); this.pickUp(); }) : null,

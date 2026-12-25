@@ -1,11 +1,12 @@
 // Lists every phrase Hamish can say, by running every line in the game through src/caddie/voice-script.js.
 //   node tools/voice/list-lines.mjs > lines.json      (or import { allPhrases })
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createCaddie } from '../../src/caddie/caddie.js';
 import * as PERSONALITY from '../../src/caddie/personality.js';
 import { COURSE_NOTES } from '../../src/caddie/hole-notes.js';
 import { TUTORIAL_STEPS, TUTORIAL_REPLIES, FIRST_TIME_TIPS } from '../../src/caddie/tutorial.js';
-import { toClips, splitSentences } from '../../src/caddie/voice-script.js';
+import { toClips, splitSentences, clipId } from '../../src/caddie/voice-script.js';
 import { GULLANE_NO1 } from '../../src/courses/gullane1.js';
 import { GULLANE_NO2 } from '../../src/courses/gullane2.js';
 
@@ -67,7 +68,13 @@ export function allPhrases() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const all = allPhrases();
+  let all = allPhrases();
+  const at = process.argv.indexOf('--missing');
+  if (at > 0) { // only the phrases that a pack has no recording for
+    const b = readFileSync(process.argv[at + 1]), have = new Set();
+    for (let i = 0; i < b.readUInt32LE(4); i++) have.add(b.readUInt32LE(8 + i * 12).toString(36));
+    all = all.filter((s) => !have.has(clipId(s)));
+  }
   if (process.argv.includes('--stats')) {
     console.error(all.length, 'phrases', all.join('').length, 'chars;', 'with digits:', all.filter((s) => /\d/.test(s)));
     console.error('longest', Math.max(...all.map((s) => s.length)), 'multi', all.filter((s) => splitSentences(s).length > 1));
