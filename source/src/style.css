@@ -1076,6 +1076,12 @@ canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur);
   border-radius: var(--r-panel); padding: 8px 10px; box-shadow: var(--shadow-hud);
 }
+/* Hamish talks while the result is up: keep it clear of his bubble. Phones: above it. Wider: at the free side. */
+@media (max-width: 699px) { .hud.has-bubble .hud-result { bottom: calc(18px + var(--caddie-h, 0px) + var(--sab)); } }
+@media (min-width: 700px) and (max-width: 1190px) {
+  .hud-result { left: auto; right: calc(10px + var(--sar)); transform: none; }
+  .hud.lefty .hud-result { right: auto; left: calc(10px + var(--sal)); }
+}
 .res-item { padding: 0 9px; text-align: center; }
 .res-item small { display: block; font-size: 11px; color: var(--hud-muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
 .res-item b { font-size: 19px; white-space: nowrap; font-family: var(--font-display); font-variant-numeric: tabular-nums; }

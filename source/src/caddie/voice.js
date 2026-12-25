@@ -3,6 +3,7 @@
 //   voice.init(audio)            after audio.init(), on the first tap
 //   voice.setNames([...])        this round's player names (only "Colin" is recorded, other names are left out)
 //   voice.say(text) -> ms        speak a line; returns how long until he has finished (0 = nothing will be heard)
+//   voice.length(text) -> ms     how long say(text) would take, without saying it
 //   voice.hush()                 let him finish the phrase he is on, then be quiet
 //   voice.stop()                 quiet now
 //   voice.setEnabled(bool)
@@ -96,6 +97,10 @@ function dropPending(now) {
   return quiet;
 }
 
+// Where he can be heard right now (null = muted, switched off or not loaded), and the recorded phrases for a line.
+const output = () => { const out = enabled && audio && !audio.isMuted() ? audio.voiceOut?.() : null; return out && loadPack() ? out : null; };
+const clipsFor = (text) => toClips(text, { names }).map(clipId).filter((id) => pack.index.has(id));
+
 export const voice = {
   init(a) {
     audio = a;
@@ -107,12 +112,12 @@ export const voice = {
 
   say(text) {
     try {
-      const out = enabled && audio && !audio.isMuted() ? audio.voiceOut?.() : null;
-      if (!out || !loadPack()) return 0;
+      const out = output();
+      if (!out) return 0;
       loadDecoder();
       const ctx = out.context, now = ctx.currentTime;
       const quiet = dropPending(now), mine = turn;
-      const ids = toClips(text, { names }).map(clipId).filter((id) => pack.index.has(id));
+      const ids = clipsFor(text);
       if (!ids.length) return Math.max(0, quiet - now) * 1000;
       let t = quiet ? quiet + HANDOVER : now + 0.06;
       for (const id of ids) {
@@ -133,6 +138,9 @@ export const voice = {
       audio.duck?.(end - now);
       return (end - now) * 1000;
     } catch (e) { console.warn('[voice]', e); return 0; }
+  },
+  length(text) {
+    try { return output() ? clipsFor(text).reduce((s, id) => s + pack.index.get(id).samples / RATE + GAP, 0) * 1000 : 0; } catch { return 0; }
   },
   hush() { const out = audio?.voiceOut?.(); if (out) dropPending(out.context.currentTime); },
   stop() {

@@ -27,7 +27,6 @@ const TIPS = [
   'Pass the phone between players: furthest from the hole plays first.',
   ...LINKS_LORE,
 ];
-export const ART = { loading: 'art/loading.png', title: 'art/title.png' };
 
 export function createScreens(root) {
   const layer = h('div', { class: 'screens' }); root.append(layer);

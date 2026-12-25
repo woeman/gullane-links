@@ -26,12 +26,12 @@
 | `src/game/tutorial.js` | "Lesson with Hamish": range then putting green, driven by the caddie's `TUTORIAL_STEPS`. Highlights the control for each step (pulse ring; the card moves aside if it would cover it), waits for the action through `session.on(fn)` events (`aim`, `club`, `swing`, `shotDone`, `map`, `camera`, `scorecard`), praises, moves on. Skip at any time. Completion is stored as `gullane.tutorialDone`. Offered once on first launch (`gullane.lessonOffered`), and from the title and setup screens. |
 | `src/ui/*` | DOM helpers + inline SVG icons, HUD, scorecard (circles/squares, paper texture), menus/modals/pass-and-play. |
 | `src/ui/art.js` | All procedural menu art (inline SVG + CSS animation): parallax golden-hour title scene, dawn loading scene, per-screen headers (setup tee box, settings green with pin, profile clubhouse with smoke, round-end sunset), mode / difficulty / weather card art, tee markers, crest (crossed clubs + thistle, generic, not any real club's), confetti. Animations pause when the tab is hidden and are disabled under `prefers-reduced-motion`. |
-| `src/ui/art-slots.js` | Optional PNG overrides (see below). |
+| `src/ui/art-slots.js` | Optional WebP or PNG overrides (see below). |
 
 ## Art slots
-Drop a PNG into `public/art/<slot>.png` (served as `./art/<slot>.png`) and it replaces the procedural art for that slot.
+Drop a picture into `public/art/<slot>.webp` or `.png` and it replaces the procedural art for that slot.
 The file list is read by Vite at dev/build time (`import.meta.glob` in `src/ui/art-slots.js`), so missing files are never fetched
-and never log a 404; in a production build the PNGs present are inlined. Restart the dev server after adding a file.
+and never log a 404; in a production build the pictures present are inlined, so prefer WebP (quality 90 is about a tenth of the PNG's size). A PNG wins if both exist. Restart the dev server after adding a file.
 
 | Slot | Replaces |
 | --- | --- |

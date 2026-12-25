@@ -194,12 +194,13 @@ export class Session {
     this.nextTurn(true);
   }
 
-  // one-off first-round tip: queued after whatever Hamish is saying
+  // One-off first-round tip: queued after whatever Hamish is saying. Returns roughly how long he talks (ms).
   tip(event, after = null) {
-    if (!this.firstRound) return after ? this.hud.say(after.text, after.mood) : undefined;
+    if (!this.firstRound) return after ? this.hud.say(after.text, after.mood) : 0;
     let t = null; try { t = this.caddie.firstTimeTip?.(event) || null; } catch { t = null; }
-    if (!t) { if (after) this.hud.say(after.text, after.mood); return; }
-    this.hud.sayQueue([after, t].filter(Boolean));
+    if (!t) return after ? this.hud.say(after.text, after.mood) : 0;
+    if (!after) { this.hud.sayAfter(t); return 0; } // the hole intro may still be going
+    return this.hud.sayQueue([after, t]);
   }
 
   // caddie context: where we are, and how this player has done so far this round (scores to par, oldest first)
@@ -259,25 +260,21 @@ export class Session {
     this.camMode = 'behind'; this.applyCamera(true);
     this.updateHudForShot(); this.refreshPreview(true);
     // caddie
-    const s = this.shot; const club = this.bag[s.clubIdx];
+    const s = this.shot; const club = this.bag[s.clubIdx]; let advice = null;
     if (this.cfg.tutorial) { /* the lesson card does the talking */ }
-    else if (s.putting && this.world.surfaceAt(ball.x, ball.z) === SURF.GREEN) { const gr = this.greenRead(); this.hud.say(gr.text, gr.mood); }
+    else if (s.putting && this.world.surfaceAt(ball.x, ball.z) === SURF.GREEN) { advice = this.greenRead(); }
     else if (this.practice !== 'putting' && !(strokes === 0 && this.introSaid === r?.cursor && pi === r?.teeOrder[0])) {
       const w = this.weather.wind;
-      const adv = this.caddie.clubAdvice({ club, distanceYds: Math.round(yds(distM)), playsLikeYds: s.playsLikeYds, lie, wind: w, elevationDeltaM: target.y - ball.y,
+      advice = this.caddie.clubAdvice({ club, distanceYds: Math.round(yds(distM)), playsLikeYds: s.playsLikeYds, lie, wind: w, elevationDeltaM: target.y - ball.y,
         relativeAngle: w.dir - yaw, mode: this.mode, ...this.where(), isTeeShot: strokes === 0 && !this.practice, playerName: r?.players[pi]?.name, hazardsAhead: this.hazardsAhead(ball, yaw, distM) });
-      this.hud.say(adv.text, adv.mood);
     } else if (strokes === 0 && !this.practice && this.app.settings.flyover === false) {
       const yards = hole.yards?.[this.cfg.teeSet] ?? hole.yards?.yellow;
       const intro = this.caddie.holeIntro({ hole, teeSet: this.cfg.teeSet, wind: this.weather.wind, weather: this.weather.kind, playerName: r.players[pi].name, holeYards: yards, ...this.introCtx(pi) });
       this.hud.sayQueue(intro.lines?.length ? intro.lines : [intro.text], intro.mood);
     }
     this.introSaid = -1;
-    if (this.firstRound) {
-      if (strokes === 0 && r?.cursor === 0) this.tip('teeShot');
-      else if (s.putting) this.tip('putt');
-      else if (this.weather.wind.speed > 6) this.tip('wind');
-    }
+    const tipFor = !this.firstRound ? null : strokes === 0 && r?.cursor === 0 ? 'teeShot' : s.putting ? 'putt' : this.weather.wind.speed > 6 ? 'wind' : null;
+    if (tipFor) this.tip(tipFor, advice); else if (advice) this.hud.say(advice.text, advice.mood);
     this.save();
   }
 
@@ -632,17 +629,19 @@ export class Session {
       card.strokes = maxStrokes(round, hole.par); card.done = true; card.pickedUp = true; holedOut = true;
       this.hud.message('Picked up', `Maximum score for this hole: ${card.strokes}`, 3000);
     }
+    let talk = 0; // how long Hamish talks about it (ms)
     if (this.firstRound) {
       const ev = penalty ? 'penalty' : r.holed ? (card.strokes - hole.par < 0 ? 'birdie' : card.putts >= 3 ? 'threePutt' : null)
         : card.putts >= 3 && surf === SURF.GREEN ? null
           : ({ [SURF.FAIRWAY]: 'fairway', [SURF.ROUGH]: 'rough', [SURF.DEEP_ROUGH]: 'deepRough', [SURF.DUNE]: 'deepRough', [SURF.BUNKER]: 'bunker', [SURF.GORSE]: 'gorse', [SURF.GREEN]: 'green' })[surf] || null;
-      if (ev) this.tip(ev, react?.text ? react : null); else if (react?.text) this.hud.say(react.text, react.mood);
-    } else if (react?.text) this.hud.say(react.text, react.mood);
+      if (ev) talk = this.tip(ev, react?.text ? react : null); else if (react?.text) talk = this.hud.say(react.text, react.mood);
+    } else if (react?.text) talk = this.hud.say(react.text, react.mood);
     this.save();
     const mood = pickReaction({ holed: r.holed, strokes: card.strokes, d: card.strokes - hole.par, penalty: !!penalty, pickedUp: card.pickedUp, putting: f.putting,
       feet: toPin * 3.281, wasFeet: flatDist(s.ball, hole.pin) * 3.281, onGreen: surf === SURF.GREEN });
     const extra = this.golferReacts(mood, r.holed ? 550 : penalty ? 900 : f.putting ? 600 : 1300, r.holed ? 0 : 700);
-    await this.pauseFor((holedOut || penalty ? 3000 : 2300) + extra);
+    // Let him finish before the next shot (a tap still skips). After holing out he has the hole-complete card to talk over as well.
+    await this.pauseFor(Math.max((holedOut || penalty ? 3000 : 2300) + extra, Math.min(12000, talk + 300 - (holedOut ? 3000 : 0))));
     if (this.disposed) return;
     this.hud.hideResult();
     this.nextTurn();

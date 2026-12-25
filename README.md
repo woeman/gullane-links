@@ -31,7 +31,7 @@ To try changes locally: `cd source && npm run dev`, then open the address it pri
 
 ## Adding art
 
-Drop PNGs into `source/public/art/` (file names are listed in `source/src/game/README.md`) and rebuild. They are inlined into the single file.
+Drop WebP or PNG pictures into `source/public/art/` (file names are listed in `source/src/game/README.md`) and rebuild. They are inlined into the single file.
 
 ## Notes
 
