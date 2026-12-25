@@ -4,6 +4,7 @@ import { loadDeps, deps, depSources } from './game/deps.js';
 import { createEngine, device, resolveQuality } from './game/engine.js';
 import { createPerfGovernor } from './game/perf-governor.js';
 import { createScreens } from './ui/screens.js';
+import { voice } from './caddie/voice.js';
 import { Session } from './game/session.js';
 import { storage, loadSettings, saveSettings, loadInProgress, clearInProgress, loadRounds } from './game/storage.js';
 import { profileFor, playerNames } from './game/profile.js';
@@ -26,6 +27,7 @@ const app = {
     saveSettings(s);
     if (key === 'theme') applyTheme(s.theme);
     if (key === 'sound') { try { deps.audio.setMuted(!s.sound); } catch { /* */ } }
+    if (key === 'voice') voice.setEnabled(s.voice);
     if (key === 'leftHanded') {
       app.session?.hud?.setLeftHanded(s.leftHanded);
       app.session?.applyCamera?.();
@@ -81,9 +83,12 @@ function titleGreeting() {
   return { text: `${tod}, ${name}! The links are looking grand. Fancy a round?`, mood: 'happy', portrait: deps.getPortrait?.('happy') };
 }
 
+let greeted = ''; // the title-screen greeting, spoken at the first tap (browsers allow no sound before that)
 function showTitle() {
+  const greeting = titleGreeting(); greeted = greeting.text;
+  voice.setNames([storage.get('lastSetup', null)?.names?.[0] || DEFAULT_NAME]); voice.say(greeted);
   screens.title({
-    greeting: titleGreeting(),
+    greeting,
     resume: resumeLabel(),
     onPlay: () => showSetup(),
     onLesson: () => app.startTutorial(),
@@ -112,7 +117,7 @@ function showSetup() {
 
 // First user gesture: unlock audio (iOS needs it).
 let audioReady = false;
-const unlock = () => { if (audioReady) return; audioReady = true; try { deps.audio.init(); deps.audio.setMuted(!settings.sound); } catch (e) { console.warn(e); } };
+const unlock = () => { if (audioReady) return; audioReady = true; try { deps.audio.init(); deps.audio.setMuted(!settings.sound); voice.setEnabled(settings.voice); voice.init(deps.audio); voice.say(greeted); } catch (e) { console.warn(e); } };
 addEventListener('pointerdown', unlock, { capture: true }); addEventListener('touchend', unlock, { capture: true });
 
 // Dynamic resolution: see perf-governor.js. The ratio reached is remembered per quality, so the next round starts there.

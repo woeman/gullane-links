@@ -12,16 +12,38 @@ export const MORE_LINES = {
   fairway: ['Fairway again, {name}. Very tidy.', 'Good position. {pin} to go.', 'That\'s the spot I\'d have picked.'],
   rough: ['Bit of rough, {name}, but a decent lie. We\'re fine.', 'Just in the fluffy stuff. Plenty of options.'],
   deepRough: ['Ach, the long grass. We\'ll find it, {name}. Wedge out and on we go.', 'Marram grass has it. Nae bother, back to the short stuff.'],
-  bunker: ['Pot bunker. Get it out, sideways if need be, and we\'re back in business.', 'In the sand, {name}. Open the face and trust the bounce.'],
+  bunker: [
+    'Pot bunker. Get it out, sideways if need be, and we\'re back in business.', 'In the sand, {name}. Open the face and trust the bounce.',
+    'Pot bunker. Deep, but doable.', 'In the sand. The course is testing us.', 'Bunker. Been there before. Many times.', 'In the bunker. That\'s the links having their fun.',
+  ],
   greenHit: ['On the green, {name}! {feet} feet. Lovely.', 'Green found. That\'s how it\'s done.'],
   greenHitNoBirdie: ['On the green, {name}. Two putts from here.', 'Putting surface. That\'ll do nicely.'],
   closeToPin: ['{name}, that\'s stiff! {feet} feet!', 'Oh, I like that a lot. {feet} feet.'],
   puttMade: ['In, {name}! Lovely stroke.', 'Down it goes. That\'s the way.'],
   puttMissed: ['Good effort, {name}. {feet} feet coming back.', 'Brave putt. {feet} feet left.'],
-  par: ['Par, {name}. Lovely steady golf.', 'Par. Nothing wrong with that at all.'],
-  bogey: ['Bogey, {name}. We\'ll win the next one.', 'Just the one dropped. Nae harm done.'],
-  birdie: ['Birdie, {name}! That\'s the stuff!', 'Birdie! I knew ye had one in ye.'],
+  par: [
+    'Par, {name}. Lovely steady golf.', 'Par. Nothing wrong with that at all.',
+    'Par. Steady as she goes.', 'Par. We\'ll take that.', 'Par. The course is still smiling.', 'Par. Nae drama. Perfect.',
+  ],
+  bogey: [
+    'Bogey, {name}. We\'ll win the next one.', 'Just the one dropped. Nae harm done.',
+    'Bogey. The course nipped us.', 'One over. Character building, that.', 'Bogey. The links have their say.', 'One over. Onwards.',
+  ],
+  birdie: [
+    'Birdie, {name}! That\'s the stuff!', 'Birdie! I knew ye had one in ye.',
+    'Birdie. I thought that might happen.', 'One under! Nothing fancy needed.', 'Birdie. Enjoy it a moment.', 'Birdie. That\'s proper links golf.',
+  ],
 };
+
+// More lines for pools that had few (picked from the draft copy in /grok-bank, then edited).
+Object.assign(MORE_LINES, {
+  ace_hole: ['Hole in one! Even the wind stopped to watch.', 'One swing, hole finished. Lovely.', 'Ace! The links just winked at ye.'],
+  eagle: ['Eagle! The birdies are taking notes.', 'Eagle! I nearly dropped the bag.', 'Eagle! Even the gulls approved.', 'Two under! The course owed ye that one.'],
+  double: ['Double. The course won that one.', 'Two over. Nae need to dwell on it.', 'Double bogey. Still a fine day for a walk.', 'Double. The gulls have seen worse.'],
+  worse: ['A few extra there. We\'ll tidy up on the next.', 'A bit messy, that. Fresh start.'],
+  sea: ['Splash! The Forth has another one.', 'In the sea. Drop a ball and smile.', 'Splash. That\'s a wet one. Penalty, then onwards.'],
+  summaryClose: ['Legs tired, mind clear.', 'Same again sometime?', 'Well walked.', 'I\'m ready for my piece now.'],
+});
 
 export const STREAK = {
   threePars: ['Three pars in a row. Steady as a rock, {name}.', 'That\'s three straight pars. Ye\'re in a rhythm now.', 'Par, par, par. Lovely boring golf. I mean that kindly!'],

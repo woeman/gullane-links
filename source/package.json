@@ -12,6 +12,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "opus-decoder": "^0.7.12",
     "three": "^0.160.0"
   },
   "devDependencies": {

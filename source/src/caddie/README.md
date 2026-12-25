@@ -70,6 +70,19 @@ All of this is optional context. Without it, every call behaves as before.
 - `setPortraitImages({ neutral: 'art/caddie-neutral.png', ... })` sets the PNG overrides.
 - `tryLoadPortraitPNGs('./art/')` probes for `caddie-<mood>.png` and uses each one that loads. It is silent when a file is missing.
 
+## Spoken voice (`voice.js`, `voice-script.js`)
+- `voice.say(text)` speaks a caddie line and returns how many milliseconds he needs (0 = nothing will be heard). The HUD calls it for every bubble
+  and keeps the bubble up until he has finished. A new line waits for him to finish the phrase he is on and drops the rest.
+- Turned off by Settings > "Hamish speaks", and by Sound. The rest of the audio dips while he talks (`audio.duck`).
+- Every phrase is recorded in advance in `voice/hamish.voice` (see `tools/voice/README.md`). **If you change, add or remove a line that Hamish says,
+  its phrase has no recording and he skips it** until it is recorded. The bubble still shows it.
+- `node src/caddie/voice.test.js` runs hundreds of thousands of random lines and fails if one of them isn't on the recording list.
+
+## Lore (`lore.js`)
+- `LINKS_LORE` (loading tips) and `PAUSE_LINES` (pause menu) are text only, picked from the drafts in `/grok-bank/`.
+- Used from the drafts: loading lore, pause lines, score quips. Not used: the hole intros (made-up hole names and wrong facts), clubhouse and
+  shop chatter (the game has neither), and any history that couldn't be confirmed.
+
 ## Audio (`src/audio/audio.js`)
 ```js
 import { audio } from './audio/audio.js';

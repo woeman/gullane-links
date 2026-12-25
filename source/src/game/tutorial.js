@@ -5,17 +5,12 @@
 import { h } from '../ui/dom.js';
 import { deps } from './deps.js';
 import { storage } from './storage.js';
+import { voice } from '../caddie/voice.js';
+import { TUTORIAL_REPLIES as REPLIES } from '../caddie/tutorial.js';
 
 const HINT_SEL = {
   aim: ['.hud-bottom .aim-btn'], clubs: ['.club-current'], wind: ['.hud-wind'], lie: ['.hud-info'],
   map: ['.b-map'], camera: ['.b-cam'], scorecard: ['.b-card'], swing: ['@stage'], puttLine: ['@stage'],
-};
-const PRAISE = {
-  aim: ['Grand, that\'s the idea.', 'Lovely. Ye can aim anywhere ye like.'],
-  club: ['Good. Ye can always go back to my pick.', 'That\'s it. Different club, different distance.'],
-  map: ['There\'s the whole hole. Close it when ye\'re ready.'],
-  camera: ['A different view. Tap it again to come back.'],
-  scorecard: ['That\'s where your score lives.'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,9 +52,9 @@ export async function runTutorial(app, { playerName = 'Colin', onFinish } = {}) 
   const ticker = setInterval(() => { if (ringSel.length) place(); }, 400);
   const mount = () => { if (!layer.isConnected) app.gameRoot.append(layer); };
 
-  const say = (msg, mood = 'neutral') => { text.textContent = msg; try { face.src = deps.getPortrait(mood); } catch { /* */ } };
+  const say = (msg, mood = 'neutral') => { text.textContent = msg; voice.say(msg); try { face.src = deps.getPortrait(mood); } catch { /* */ } };
   const end = (how) => {
-    if (finished) return; finished = true; clearInterval(ticker); cancelWait?.(); layer.remove(); app.tutorialAbort = null; storage.set('tutorialDone', true);
+    if (finished) return; finished = true; clearInterval(ticker); cancelWait?.(); layer.remove(); voice.hush(); app.tutorialAbort = null; storage.set('tutorialDone', true);
     onFinish?.(how);
   };
   skipAll.addEventListener('click', (e) => { e.stopPropagation(); end('skipped'); });
@@ -84,7 +79,7 @@ export async function runTutorial(app, { playerName = 'Colin', onFinish } = {}) 
   let session = await startMode('range');
   for (let i = 0; i < steps.length && !finished; i++) {
     const st = steps[i];
-    if ((st.action === 'putt' || st.id === 'putting') && session?.practice !== 'putting') { say('Right, over to the putting green.', 'happy'); session = await startMode('putting'); if (finished) return; }
+    if ((st.action === 'putt' || st.id === 'putting') && session?.practice !== 'putting') { say(REPLIES.toGreen, 'happy'); session = await startMode('putting'); if (finished) return; }
     count.textContent = `Lesson ${i + 1} / ${steps.length}`;
     say(st.text, st.mood || 'neutral');
     ringSel = HINT_SEL[st.hint] || []; place();
@@ -100,10 +95,10 @@ export async function runTutorial(app, { playerName = 'Colin', onFinish } = {}) 
         ringSel = []; place();
         if (a === 'swing') {
           const straight = Math.abs(r.accuracy || 0) < 0.3;
-          if (straight || tries >= 3) { say(straight ? pick(['Straight as a die! Bonnie strike.', 'Lovely! Right where ye aimed.']) : 'That\'ll do. It comes wi\' practice.', straight ? 'delighted' : 'happy'); doHint.textContent = ''; await wait(1800); break; }
-          say(Math.sign(r.accuracy) > 0 ? 'A wee bit right. Keep the flick dead straight up and try another.' : 'A touch left there. Straight up wi\' the flick, have another go.', 'thinking');
+          if (straight || tries >= 3) { say(straight ? pick(REPLIES.straight) : REPLIES.enough, straight ? 'delighted' : 'happy'); doHint.textContent = ''; await wait(1800); break; }
+          say(Math.sign(r.accuracy) > 0 ? REPLIES.right : REPLIES.left, 'thinking');
         } else {
-          const holed = r.result?.holed; say(holed ? 'In the hole! Ye\'re a natural.' : 'Good roll. Pace is everything on these greens.', holed ? 'delighted' : 'happy'); doHint.textContent = ''; await wait(1800); break;
+          const holed = r.result?.holed; say(holed ? REPLIES.puttIn : REPLIES.puttMissed, holed ? 'delighted' : 'happy'); doHint.textContent = ''; await wait(1800); break;
         }
       }
       continue;
@@ -112,7 +107,7 @@ export async function runTutorial(app, { playerName = 'Colin', onFinish } = {}) 
     const got = await waitFor(session, (ev) => ev === evName);
     if (finished) return;
     ringSel = []; place(); doHint.textContent = '';
-    if (got && PRAISE[a]) { say(pick(PRAISE[a]), 'happy'); await wait(1500); }
+    if (got && REPLIES.praise[a]) { say(pick(REPLIES.praise[a]), 'happy'); await wait(1500); }
     if (a === 'map') document.querySelectorAll('.map-modal .modal-head .hud-btn').forEach((b) => b.click());
   }
   if (finished) return;
