@@ -1,7 +1,8 @@
 // Gullane Links: boot, menus and the app router. See src/game/README.md.
 import './style.css';
 import { loadDeps, deps, depSources } from './game/deps.js';
-import { createEngine } from './game/engine.js';
+import { createEngine, device, resolveQuality } from './game/engine.js';
+import { createPerfGovernor } from './game/perf-governor.js';
 import { createScreens } from './ui/screens.js';
 import { Session } from './game/session.js';
 import { storage, loadSettings, saveSettings, loadInProgress, clearInProgress, loadRounds } from './game/storage.js';
@@ -36,9 +37,9 @@ const app = {
   },
   async startRound(cfg, snapshot = null) {
     app.course = getCourse(cfg.courseId);
-    if (!app.engine) app.engine = createEngine(gameRoot, settings.quality === 'auto' && storage.get('perfHint', null) === 'low' ? 'low' : settings.quality, deps.configureRenderer);
-    app.session?.dispose();
-    const s = new Session(app, cfg, snapshot); app.session = s; perf.acc = 0; perf.n = 0; perf.since = -2; // ignore the first seconds
+    app.session?.dispose(); app.session = null;
+    openEngine();
+    const s = new Session(app, cfg, snapshot); app.session = s;
     root.classList.add('in-game');
     try { await s.start(); } catch (e) {
       console.error('[app] failed to start round', e);
@@ -114,40 +115,50 @@ let audioReady = false;
 const unlock = () => { if (audioReady) return; audioReady = true; try { deps.audio.init(); deps.audio.setMuted(!settings.sound); } catch (e) { console.warn(e); } };
 addEventListener('pointerdown', unlock, { capture: true }); addEventListener('touchend', unlock, { capture: true });
 
-// Dynamic resolution: if frames stay slow (> 40 ms average over ~3 s), step the pixel ratio down, then drop the
-// expensive extras (post-processing and shadows). The step reached is remembered so 'auto' starts lower next time.
-const perf = { acc: 0, n: 0, since: 0, level: 0, noPost: false };
-const PR_STEPS = [1, 0.85, 0.7, 0.6];
-function perfWatch(rawDt, e) {
-  if (rawDt > 0.25 || app.noRender || document.hidden) return; // tab switches and hitches don't count
-  perf.acc += rawDt; perf.n++; perf.since += rawDt;
-  if (perf.since < 3) return;
-  const avg = perf.acc / perf.n; perf.acc = 0; perf.n = 0; perf.since = 0;
-  if (avg < 0.04) return;
-  perf.level++;
-  if (perf.level < PR_STEPS.length) {
-    const base = e.basePixelRatio || (e.basePixelRatio = e.renderer.getPixelRatio());
-    e.renderer.setPixelRatio(Math.max(0.5, base * PR_STEPS[perf.level])); e.resize?.();
-    console.info(`[perf] ${Math.round(avg * 1000)} ms frames: pixel ratio -> ${e.renderer.getPixelRatio().toFixed(2)}`);
-  } else if (!perf.noPost) {
-    perf.noPost = true; e.renderer.shadowMap.enabled = false; e.scene?.traverse((o) => { if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); } });
-    try { storage.set('perfHint', 'low'); } catch { /* */ }
-    console.info('[perf] still slow: post-processing and shadows off');
+// Dynamic resolution: see perf-governor.js. The ratio reached is remembered per quality, so the next round starts there.
+// If the lowest one is still slow, post-processing and shadows go, and 'auto' starts on low next time.
+let governor = null; let noPost = false;
+function dropEffects(e) {
+  if (e.quality === 'low') return; // has none to drop
+  noPost = true; e.renderer.shadowMap.enabled = false;
+  e.scene?.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
+  storage.set('perfHint', 'low');
+  console.info('[perf] still slow: post-processing and shadows off');
+}
+function openEngine() {
+  const want = resolveQuality(settings.quality === 'auto' && storage.get('perfHint', null) === 'low' ? 'low' : settings.quality);
+  if (app.engine && app.engine.quality !== want) { app.engine.dispose(); app.engine = null; } // the quality setting was changed
+  if (!app.engine) {
+    const key = `pixelRatio.${want}`;
+    const e = createEngine(gameRoot, want, deps.configureRenderer, storage.get(key, 0)); app.engine = e; noPost = false;
+    governor = createPerfGovernor({
+      getRatio: () => e.renderer.getPixelRatio(), setRatio: e.setPixelRatio, ...e.pixelRatioLimits,
+      onChange: (r) => { storage.set(key, r); console.info(`[perf] pixel ratio -> ${r.toFixed(2)}`); },
+      onExhausted: () => dropEffects(e),
+    });
   }
+  // phones and tablets on low skip the blur behind the HUD panels: it is redrawn with every frame of the game
+  root.classList.toggle('lite-hud', app.engine.quality === 'low');
+  governor.reset();
 }
 
 // Render loop
+const MIN_GAP = device.coarse ? 0.0095 : 0; // 120 Hz phones: draw every other refresh (60 fps) to save heat and battery
+const PAUSED_GAP = 0.1;                     // behind the pause menu, map or scorecard ten frames a second is plenty
 let last = performance.now(); let worldRenderFailed = false;
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden) { last = now; return; } // nothing to draw in a hidden tab (most browsers stop rAF anyway)
-  const rawDt = (now - last) / 1000; const dt = Math.min(0.05, rawDt); last = now;
+  const rawDt = (now - last) / 1000;
   const s = app.session; const e = app.engine;
-  if (s && e && e.scene && s.world) {
+  if (rawDt < (s?.paused && !e?.needsFrame ? PAUSED_GAP : MIN_GAP)) return;
+  const dt = Math.min(0.05, rawDt); last = now;
+  if (s && e && e.scene && s.world && s.state !== 'loading') {
     s.update(dt);
-    if (s.state !== 'loading') perfWatch(rawDt, e);
+    if (!s.paused && !app.noRender) governor.push(rawDt, !!s.swing?.busy);
+    e.needsFrame = false;
     // the world owns post-processing (grade / vignette / bloom) and its own resize; fall back to a plain render
-    if (app.noRender) { /* headless playtests */ } else if (s.world.render && !worldRenderFailed && !perf.noPost) {
+    if (app.noRender) { /* headless playtests */ } else if (s.world.render && !worldRenderFailed && !noPost) {
       try { s.world.render(e.renderer, e.scene, e.camera); } catch (err) { worldRenderFailed = true; console.warn('world.render failed, using plain render', err); e.renderer.render(e.scene, e.camera); }
     } else e.renderer.render(e.scene, e.camera);
   }

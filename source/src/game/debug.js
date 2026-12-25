@@ -4,11 +4,14 @@ import { deps } from './deps.js';
 export function installDebug(app, depSources) {
   const params = new URLSearchParams(location.search);
   const dbg = { tick() {} };
-  if (params.get('dev') === '1') {
-    const el = document.createElement('div'); el.className = 'fps'; document.body.append(el);
-    let frames = 0, t0 = performance.now();
-    dbg.tick = (now) => { frames++; if (now - t0 > 500) { el.textContent = `${Math.round((frames * 1000) / (now - t0))} fps`; frames = 0; t0 = now; } };
-  }
+  // Frame rate, graphics quality and sharpness: ?dev=1, or "Show speed" in the settings (handy for reports from a real phone)
+  const dev = params.get('dev') === '1'; let el = null, frames = 0, t0 = performance.now();
+  dbg.tick = (now) => {
+    if (!dev && !app.settings.showFps) { if (el) { el.remove(); el = null; } return; }
+    if (!el) { el = document.createElement('div'); el.className = 'fps'; document.body.append(el); frames = 0; t0 = now; }
+    frames++; if (now - t0 < 500) return;
+    const e = app.engine; el.textContent = `${Math.round((frames * 1000) / (now - t0))} fps${e ? ` · ${e.quality} · ${e.renderer.getPixelRatio().toFixed(2)}x` : ''}`; frames = 0; t0 = now;
+  };
   app.debug = dbg;
   window.__golf = {
     app, deps: depSources, api: deps, three: THREE, get summary() { return app.depSummary; },

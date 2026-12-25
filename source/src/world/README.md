@@ -194,3 +194,9 @@ The style note is `src/world/ART-DIRECTION.md`. What it added:
   tone mapping, sRGB output and dither. The sun glow appears only while the sun disc is actually visible, which is
   tested by sampling the HDR frame. It respects `renderer.toneMappingExposure`. Grade and bloom come from the weather
   (`grade` key) and the time of day.
+
+## Drawing cost
+- **Ground shader cost**: it is most of the frame on phones. `makeNoiseGradientTexture` bakes the noise slopes (one fetch instead of
+  four in `nGrad`), low quality compiles with `TERRAIN_LQ` (no finest blade layer), and `DRAW_ORDER` draws everything standing on the
+  ground first, then patches, coarse ground, sea and sky, so hidden pixels are not shaded. Keep new opaque props at renderOrder 0.
+- **Gorse** is split into 170 m cells that are culled separately; cells beyond 200 to 600 m (by quality) use a 40-triangle bush.
