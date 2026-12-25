@@ -272,10 +272,18 @@ export function createGolfer(scene) {
       react = { name, def, t: 0 }; A.mode = 'react'; A.auto = null; return true;
     },
     // Where a camera should look and stand for a reaction shot, in world space. The figure faces the target.
-    portrait(camPos, look, { dist = 3.0, narrow = false } = {}) {
-      root.updateMatrixWorld(true);
+    // avoid: something thin to keep out of the picture (the flagstick).
+    portrait(camPos, look, { dist = 3.0, narrow = false, avoid = null } = {}) {
+      root.updateMatrixWorld(true); let best = -1; let side = 0.44;
       look.set(-0.20, narrow ? 1.12 : 1.18, -0.15).applyMatrix4(root.matrixWorld);
-      camPos.set(-0.20 - dist * 0.90, 1.38, -0.15 - dist * 0.42).applyMatrix4(root.matrixWorld);
+      const from = (ang) => camPos.set(-0.20 - dist * Math.cos(ang), 1.38, -0.15 - dist * Math.sin(ang)).applyMatrix4(root.matrixWorld);
+      if (avoid) for (const ang of [0.44, -0.44, 0.85, -0.85]) {
+        from(ang); const vx = look.x - camPos.x, vz = look.z - camPos.z, wx = avoid.x - camPos.x, wz = avoid.z - camPos.z; const l = Math.hypot(vx, vz);
+        const along = (wx * vx + wz * vz) / l; const off = Math.abs(wx * vz - wz * vx) / l;
+        const clear = along < 0 || along > l + 0.6 ? 1 : Math.min(1, off / Math.max(0.3, along * 0.45)); // 1 = behind the camera, behind the golfer or out of frame
+        if (clear > best + 0.02) { best = clear; side = ang; }
+      }
+      from(side);
     },
     hide() { wanted = false; root.visible = false; },
     update(dt, camera) {
@@ -293,7 +301,7 @@ export function createGolfer(scene) {
         placeClub();
         if (A.mode === 'down' && A.t >= 0) { A.mode = 'through'; const cb = A.cb; A.cb = null; if (cb) cb(A.t); }
         if (A.mode === 'through' && A.t > A.plan.done) A.mode = 'hold';
-        if (A.auto && A.t > 0.62) g.react(A.auto);
+        if (A.auto && A.t > 0.45) g.react(A.auto);
       }
       if (A.mode === 'react' && react) { reactPose(dt); ch.sx += breathe() * 0.006; }
       if (!wanted) { root.visible = false; return; }

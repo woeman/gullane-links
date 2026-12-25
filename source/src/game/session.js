@@ -151,7 +151,7 @@ export class Session {
     if (!resuming || !r.players.some((p) => p.ball)) { if (r.cursor > 0 && !resuming) this.weather.newHole(); r.teeOrder = computeTeeOrder(r); }
     this.hud.setHole({ title: `Hole ${hole.number}`, sub: `${hole.name} · Par ${hole.par} · ${yards} yds` });
     try { deps.audio.setAmbience({ windSpeed: this.weather.wind.speed, nearSea: this.seaNear(), weather: this.weather.kind }); } catch { /* */ }
-    this.hud.hideResult(); this.vis.clearTracer(); this.golfer?.hide();
+    this.hud.hideResult(); this.vis.clearTracer(); this.golfer?.hide(); this.app.gameRoot.classList.remove('reaction-cam');
     this.updateOtherBalls();
     this.save();
     if (this.app.settings.flyover && !r.flown.includes(r.cursor) && hole.pathPoints?.length >= 2) {
@@ -237,6 +237,7 @@ export class Session {
     this.computeSuggestion(true);
     this.vis.clearTracer();
     this.state = 'aim'; this.hud.setMode('aim'); this.hud.hint(this.app.settings.swingStyle === 'meter' ? 'Drag sideways to aim' : 'Pull down, flick up · drag sideways to aim');
+    this.app.gameRoot.classList.remove('reaction-cam');
     this.camMode = 'behind'; this.applyCamera(true);
     this.updateHudForShot(); this.refreshPreview(true);
     // caddie
@@ -638,7 +639,7 @@ export class Session {
       if (this.disposed || this.shot !== s || (this.state !== 'result' && this.state !== 'holeDone')) return;
       const narrow = this.app.engine.camera.aspect < 0.85;
       if (!this.golfer.react(name)) return;
-      this.golfer.portrait(pos, look, { dist: narrow ? 3.4 : 3.0, narrow }); this.rig.portrait(pos, look);
+      this.golfer.portrait(pos, look, { dist: narrow ? 3.4 : 3.0, narrow, avoid: this.hole?.pin }); this.rig.portrait(pos, look); this.app.gameRoot.classList.add('reaction-cam');
     }, delay / Math.max(1, this.timeScale));
     return extra;
   }
@@ -900,7 +901,7 @@ export class Session {
     this.disposed = true; removeEventListener('keydown', this.keyHandler);
     this.advanceNow?.(); this.rig?.skipFlyover();
     try { this.world?.dispose?.(); } catch (e) { console.warn(e); }
-    this.golfer?.dispose(); this.vis?.dispose(); this.fx?.dispose(); this.env?.dispose(); this.hud?.dispose(); this.endModal?.node.remove(); this.holeCardEl?.remove(); clearTimeout(this.introTimer); clearTimeout(this.reactTimer);
+    this.golfer?.dispose(); this.vis?.dispose(); this.fx?.dispose(); this.env?.dispose(); this.hud?.dispose(); this.endModal?.node.remove(); this.holeCardEl?.remove(); clearTimeout(this.introTimer); clearTimeout(this.reactTimer); this.app.gameRoot.classList.remove('reaction-cam');
     this.otherBalls.forEach((m) => m && this.scene.remove(m));
     this.stage?.remove(); this.swingCanvas?.remove();
     this.app.gameRoot.querySelectorAll('.modal, .pass, .modal-screen').forEach((n) => n.remove());
