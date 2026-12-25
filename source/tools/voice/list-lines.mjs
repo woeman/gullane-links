@@ -64,6 +64,8 @@ export function allPhrases() {
     if (p === 'introHeaderFirst' ? h.number !== 1 : (p === 'introHeader') !== (c.id === 'gullane-1' && h.number > 1)) continue;
     for (const t of pools[p]) for (const name of ['Colin', 'Sam']) add(t.replace(/\{(\w+)\}/g, (m, k) => ({ nth: ord(h.number), holeName: h.name, yds: 300, par: h.par, name })[k]), name);
   }
+  // The club spells it Loup, and so does the course data after the course-shape update.
+  for (const s of [...out]) if (s.includes("Maggie's Loop")) out.add(s.replace('Loop', 'Loup'));
   return [...out];
 }
 
