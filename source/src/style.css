@@ -798,6 +798,7 @@ canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 
 /* Toggles */
 .toggles { display: flex; flex-direction: column; gap: 8px; }
+.toggles.set-gap { margin-top: 10px; }
 .toggle {
   display: flex; align-items: center; justify-content: space-between;
   min-height: 52px; padding: 8px 14px; border-radius: var(--r-card);

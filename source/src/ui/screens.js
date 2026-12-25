@@ -129,7 +129,7 @@ export function settingsPanel(settings, onChange, onBack, inGame = false) {
       h('section', { class: 'set-sec' }, h('h3', {}, 'Theme'), segmented(themeOpts, resolveTheme(settings.theme), set('theme'), 'themes cards'),
         h('div', { class: 'note' }, 'Changes the look right away without interrupting your round.')),
       h('section', { class: 'set-sec' }, h('h3', {}, 'Swing style'), segmented([{ value: 'drag', label: 'Drag & flick', sub: 'Pull down, flick up' }, { value: 'meter', label: 'Two-tap meter', sub: 'Tap, tap, tap' }], settings.swingStyle, set('swingStyle'))),
-      h('section', { class: 'set-sec' }, h('h3', {}, 'Graphics quality'), segmented(['auto', 'low', 'medium', 'high'].map((q) => ({ value: q, label: q[0].toUpperCase() + q.slice(1) })), settings.quality, set('quality')), toggle('Show speed', !!settings.showFps, set('showFps')),
+      h('section', { class: 'set-sec' }, h('h3', {}, 'Graphics quality'), segmented(['auto', 'low', 'medium', 'high'].map((q) => ({ value: q, label: q[0].toUpperCase() + q.slice(1) })), settings.quality, set('quality')), h('div', { class: 'toggles set-gap' }, toggle('Show speed', !!settings.showFps, set('showFps'))),
         h('div', { class: 'note' }, 'Quality changes apply from the next round.')),
       h('section', { class: 'set-sec toggles' }, toggle('Sound', settings.sound, set('sound')), toggle('Hole flyover', settings.flyover, set('flyover')), toggle('Left-handed layout', settings.leftHanded, set('leftHanded')))));
 }
