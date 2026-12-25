@@ -7,7 +7,7 @@ const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b
 export function createCameraRig(camera, getWorld) {
   const pos = camera.position.clone(); const look = new THREE.Vector3();
   const wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
-  let mode = 'behind'; let params = {}; let fly = null; let stiffness = 4; let punch = null; let flySide = 1;
+  let mode = 'behind'; let params = {}; let fly = null; let stiffness = 4; let punch = null; let flySide = 1; let hold = 0;
   // scratch vectors (no per-frame allocation)
   const _d = new THREE.Vector3(), _r = new THREE.Vector3(), _chase = new THREE.Vector3(), _lv = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Vector3();
   const _fp = new THREE.Vector3(), _fa = new THREE.Vector3(), _ft = new THREE.Vector3();
@@ -21,7 +21,9 @@ export function createCameraRig(camera, getWorld) {
     overhead({ ball, target, yaw }, snap = false) {
       mode = 'overhead'; params = { ball: ball.clone(), target: target.clone(), yaw }; stiffness = 3; compute(0); if (snap) rig.snap();
     },
-    follow({ result, yaw, putting }) { mode = 'follow'; params = { result, yaw, putting, t: 0 }; stiffness = putting ? 4 : 2.6; },
+    // cut to a fixed shot with a slow push in (the golfer's reaction). Any other view takes over with its own call.
+    portrait(from, at) { mode = 'portrait'; params = { from: from.clone(), at: at.clone(), t: 0 }; punch = null; compute(0); rig.snap(); },
+    follow({ result, yaw, putting }) { mode = 'follow'; params = { result, yaw, putting, t: 0 }; stiffness = putting ? 4 : 2.6; hold = putting || (result.flightTime || 0) < 2 ? 0 : 1; },
     // Scripted glide along path points (tee -> green) and back. Returns a promise that resolves when done or skipped.
     flyover(points, teeYaw, end = null) {
       return new Promise((resolve) => {
@@ -39,14 +41,18 @@ export function createCameraRig(camera, getWorld) {
     // brief dolly toward the ball on a pure strike
     punch(strength = 1, delay = 0.22) { punch = { t: -delay, k: strength }; }, // delay: lands on impact, after the downswing
     update(dt, ballPos) {
-      compute(dt, ballPos);
-      if (mode === 'flyover') { pos.copy(wantPos); look.copy(wantLook); }
-      else { const k = 1 - Math.exp(-dt * stiffness); pos.lerp(wantPos, k); look.lerp(wantLook, k); }
+      compute(dt, ballPos); let go = 1;
+      if (mode === 'flyover' || mode === 'portrait') { pos.copy(wantPos); look.copy(wantLook); }
+      else {
+        // on a full shot, stay with the golfer through the finish before chasing the ball
+        go = mode === 'follow' && hold ? smoothstep(0.50, 1.90, params.t) ** 2 : 1;
+        const k = 1 - Math.exp(-dt * stiffness * go); pos.lerp(wantPos, k); look.lerp(wantLook, go < 1 ? 1 - Math.exp(-dt * stiffness * (0.12 + 0.88 * go)) : k);
+      }
       // keep above ground, and keep the line of sight to what we look at clear of dunes and hills
       const w = getWorld();
       if (w) {
         const gh = w.heightAt(pos.x, pos.z); const minH = mode === 'flyover' ? (fly?.minH ?? 6) : mode === 'follow' ? 1.2 : 0.8; if (pos.y < gh + minH) pos.y = gh + minH;
-        if (mode === 'behind') clearSight(w, pos, params.ball); else if (mode !== 'overhead') clearSight(w, pos, look);
+        if (mode === 'portrait') { /* a few metres away, nothing in between */ } else if (mode === 'behind') clearSight(w, pos, params.ball); else if (mode !== 'overhead') clearSight(w, pos, look, go < 1 ? go * 0.2 : 1);
       }
       camera.position.copy(pos);
       if (punch) { punch.t += dt; const u = punch.t / 0.32; if (u >= 1) punch = null; else if (u > 0) { _q.copy(look).sub(pos).normalize().multiplyScalar(Math.sin(Math.PI * u) * 0.45 * punch.k); camera.position.add(_q); } }
@@ -55,14 +61,14 @@ export function createCameraRig(camera, getWorld) {
     yaw() { const d = new THREE.Vector3(); camera.getWorldDirection(d); return Math.atan2(d.x, -d.z); },
   };
   // Raise the camera until no terrain sits between it and the target (sampled along the segment, ends excluded).
-  function clearSight(w, p, target) {
+  function clearSight(w, p, target, ease = 1) {
     for (let iter = 0; iter < 3; iter++) {
       let need = 0;
       for (let i = 1; i < 9; i++) { // the last stretch next to the target is its own ground, so it is not sampled
         const t = i / 10; const x = p.x + (target.x - p.x) * t, z = p.z + (target.z - p.z) * t, y = p.y + (target.y - p.y) * t;
         const g = w.heightAt(x, z) + 0.3 * (1 - t) + 0.05; if (g > y) need = Math.max(need, (g - y) / (1 - t)); // lift at the camera end that clears this sample
       }
-      if (need <= 0.01) return; p.y += Math.min(need, 25);
+      if (need <= 0.01) return; p.y += Math.min(need, 25) * ease;
     }
   }
   // flyover helpers (module-level closures: no per-frame allocation)
@@ -116,6 +122,8 @@ export function createCameraRig(camera, getWorld) {
       const blend = carry < 25 ? 1 : smoothstep(0.25, 0.8, u);
       wantPos.copy(chase).lerp(lv, blend); wantLook.copy(b);
       if (u > 1) stiffness = 2.2;
+    } else if (mode === 'portrait') {
+      params.t += dt; wantLook.copy(params.at); wantPos.copy(params.from).lerp(params.at, 0.10 * smoothstep(0, 4, params.t));
     } else if (mode === 'flyover' && fly) {
       // Low drone pass (art direction): ~30-45 m above the ground, looking well ahead (60-120 m slant range) so dunes, gorse
       // and pot bunkers show parallax and their long shadows, with a slow sideways drift. Then pull back over the hole

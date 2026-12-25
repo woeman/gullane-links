@@ -10,8 +10,9 @@ physics and gameplay queries listed in `ARCHITECTURE.md`. There are no assets an
 | `course-world.js` | `buildCourseWorld(courseData, scene, opts)`, per-hole shaping tweaks, `configureRenderer()` helper |
 | `practice-worlds.js` | `buildRangeWorld`, `buildPuttingGreenWorld` (same engine, synthetic land) |
 | `world-assembly.js` | shared assembly: terrain data, meshes, atmosphere, props, and the public world API |
-| `terrain-base.js` | DEM decoding (Catmull-Rom on a lightly blurred 4 m grid), coastline field, beach and dune profile, far land |
-| `course-layout.js` | tee sets, path, fairway width profile, green shape and contours, pot bunkers, pins |
+| `terrain-base.js` | survey decoding (2 m grid over the courses, 16 m around), coastline field, `COURSE_ENV` (club boundary, village, roads, houses, thickets) |
+| `shape-sdf.js` | distance fields for the mapped outlines (greens, fairways, bunkers) |
+| `course-layout.js` | tees, path, fairways, greens, bunkers and pins from the mapped shapes (and a generator for courses without them) |
 | `features.js` | analytic SDF/height functions for greens, tee boxes, pot bunkers and the path projection |
 | `terrain-core.js` | 1 m surface raster, protected-corridor distance field, "calm" field, height function, grids, queries |
 | `terrain-mesh.js` | chunked coarse mesh, fine patches, far mesh, the stylised terrain shader (Lambert + onBeforeCompile) |
@@ -30,25 +31,22 @@ headless runs can call `window.__setView(i, mode, opts)` and `window.__render(n)
 snippet that runs the per-hole checks (`page.evaluate(fs.readFileSync(...))`).
 
 ## How it works
-1. **Layout** (`course-layout.js`). Each tee set is placed at its scorecard yardage from the green centre, along the
-   green-to-tee direction. When a back tee would land on another hole (closer than 40 m to a green, 26 m to a centre
-   line, or 60 m to the sea), the extension behind the OSM tee is rotated in steps of up to 55 degrees. This gives a gentle
-   dogleg at the OSM tee point, and `pathPoints` includes the bend. Lengths are measured along that path. Fairways run from
-   a carry of about 25% of the hole length (at least 30 m past the forward tee) to the green. They are 31–38 m wide in the
-   landing zone and narrow to about 25 m at the green. The centre line sways and each edge wanders on its own. Holes listed
-   in `HOLE_TWEAKS` get a waist or a rough gap with cross bunkers. Bunkers (3–12 per hole) are placed greenside, at the
-   220–260 yd drive zone from the back tee, as cross bunkers, as par-5 lay-up bunkers, and sometimes as a pot short of the
-   green.
+1. **Layout** (`course-layout.js`). Both courses carry `shapes` from `src/courses/gullane-shapes.js`: the mapped outline of
+   every green, fairway and bunker, and the real tee for each set. `mappedTeesAndPath` runs the line of play from the tee
+   through the middle of the fairway at each landing area to the green; lengths are measured along it. `mappedFeatures`
+   turns the outlines into distance fields. Sources, licences and the few estimated tees are listed in
+   `tools/course-data/README.md`. A course without `shapes` still gets the old generated layout (tees at card distance,
+   procedural fairways, greens and bunkers).
 2. **Surface raster** (`terrain-core.js`). Features are painted onto a 1 m `Uint8` grid over the course box
    (1920 x 1248 m) in priority order: bunker > green > fringe > tee > fairway > first cut. A 2 m chamfer distance from the
    "protected" corridors (fairway, green, tee and line of play) then classifies everything else: beach and sea from the
-   coast field, the village east of `villageE`, OOB more than about 165 m from any corridor, marram dunes within about
-   160 m of the shore, and otherwise gorse, fescue (deep rough) or rough.
-3. **Height** `F(x,z)` = DEM base + rumples. The rumples are low and gentle on mown ground and larger in the wild,
-   with big marram dunes near the shore and occasional hollows. Tee boxes are then flattened (raised 0.45 m, 3.2 m
-   bevel). Greens are blended to a plane, at most 2.1% slope, with 2–3 gentle Gaussian contours and about a 10 m apron
-   blend. Pot bunkers are dug last: 1.0–1.5 m deep, with a steep revetted face on the green side, a gentle entry at the
-   back and a turf collar. The "calm" field (blurred mown fraction) chooses between the gentle and the wild rumples.
+   coast field, the village and out of bounds from the mapped club boundary, gorse and buckthorn where the laser survey
+   saw thickets, roads, marram dunes near the shore, and otherwise fescue (deep rough) or rough. The mown ground of
+   neighbouring holes is painted too.
+3. **Height** `F(x,z)` = the surveyed ground, plus a small rumple in the wild only for texture finer than the survey.
+   Tee boxes are flattened; their banks widen on sloping ground. Greens keep their surveyed contours (steep ones are eased
+   in the data). Bunkers are filled in the survey data and dug again from their outlines, with a depth taken from the
+   survey, a steep revetted face on the green side, a gentle entry at the back and a turf collar.
 4. **Grids and meshes**. A coarse grid (2/3/4 m for high/medium/low) covers the course box. Greens (with their
    greenside bunkers), other bunkers and tees get fine patches (0.5–1.5 m) aligned to a common lattice. Coarse vertices
    whose neighbourhood lies inside a patch are lowered by 2.5 m, and patches render with polygonOffset, so the fine
@@ -61,11 +59,10 @@ snippet that runs the per-hole checks (`page.evaluate(fs.readFileSync(...))`).
 
 ## Tuning
 - Colours: `PALETTE` in `terrain-mesh.js`. Sky and fog colours: `ATMOS` in `environment.js`. Lights: `makeLights`.
-- Fairway widths and carry: the `w` profile in `course-layout.js`, pass 2.
-- Bunkers: `placeBunkers` (counts, sizes `mk()`, depth). Bunker profile: `bunkerEval` in `features.js`.
-- Green contour strength: the `bumps` amplitude in the layout (0.10–0.22 m). The slope cap is `maxSlope` (0.021).
-- Rough classes and gorse amount: `baseClass` in `course-world.js` (gorse threshold `g > 0.3`, deep rough `dp > 34`).
-- Coastline, village line, clubhouse spot and out-of-bounds distance: `COURSE_ENV` in `terrain-base.js`.
+- Fairway, green, bunker and tee positions: the data scripts in `tools/course-data`. Do not edit the generated files.
+- Bunker profile: `bunkerEval` in `features.js`. Steepest allowed green: the easing step in `tools/course-data/bake.py`.
+- Rough classes: `baseClass` in `course-world.js`.
+- Coastline, village, club boundary and clubhouse spot: `COURSE_ENV` in `terrain-base.js`.
 - Quality: `QUALITY_STEPS` in `world-assembly.js`. Gorse and tuft counts are in `props.js`.
 
 ## Weather
@@ -129,32 +126,17 @@ cover, drift speed, the overcast deck, sun disc), the sun and hemisphere intensi
   - If you read `renderer.info` with post on, set `renderer.info.autoReset = false` and reset it before each frame.
 
 ## Numbers (headless Chromium with SwiftShader software GL, so GPU frame times are not meaningful)
-- **Generation:** high about 2.0 s, medium about 2.3 s, low about 1.9 s. Practice range 0.45 s, putting green 0.3 s.
+- **Generation:** low about 2.7 s (the generated courses took 2.8 s on the same machine), medium about 3.4 s. Practice range 0.45 s, putting green 0.3 s.
 - **Queries:** `heightAt` and `surfaceAt` each take about 20–25 ns per call.
-- **Triangles drawn in the behind-the-ball view** (holes 1, 7, 18, 18 approach, 12, 5):
-
-  | Quality | Triangles drawn | Draw calls |
-  |---|---|---|
-  | Low | 0.19–0.34 M | 29–72 |
-  | Medium | 0.63–0.85 M | 48–89 |
-  | High | 1.0–1.67 M | 62–104 |
-
-  Before the "stark landscape" pass these were 0.18–0.30, 0.34–0.51 and 0.50–0.90 M. On medium, about 1.7x of that is near
-  grass and flowers plus terrain shadow casting. Before the LOD work they were about 0.5, 1.6 and 2.8 M.
-- **Sanity snippet** (all 18 holes, every quality level): every tee set is on `tee`, the pin is on `green`, and every length
-  matches the scorecard to within 0.5 yd. Average green slope is 1.3–3.1%, height steps are at most 1.5 cm per 25 cm, and the
-  mesh matches the analytic height to within 0.1 cm.
-
-## 7th tee (Queen's Head)
-In `HOLE_TWEAKS`, hole 7 has `openView` and `teeRaise: 1.0`. The tee box is raised 1 m. The layout lowers the crest in front
-of the tee along the line of sight to the green, by up to 7.5 m with soft sides (30 m flat, 50 m falloff). The hole now runs
-downhill all the way, 63 m down to 41 m, so the fairway shows below the tee and the Firth fills the horizon to the north-west.
+- **Triangles drawn in the behind-the-ball view** (shadow passes included, holes 1, 7, 12 and 18 of both courses): low
+  0.52–0.62 M in 43–61 calls, medium 1.69–1.93 M in 55–72 calls. That is about 5% more than the generated courses on
+  low and 13% more on medium.
+- **Sanity snippet** (both courses): every tee set is on `tee`, the pin is on `green`, and lengths are within 12 yd of the
+  card. Clean on medium. On low, two spots at the edge of a green beside a bunker lip are flagged (No. 1 hole 13, an 8 cm
+  step; No. 2 hole 12, 10 cm between mesh and formula), because the low mesh there is 1 m.
 
 ## Known limits
-- The DEM is smooth (about 25 m source). Hills are real, but the micro-contour is procedural. The north of the DEM
-  holds no-data blocks, so the coastline is a hand-drawn polyline in `COURSE_ENV`, not the 1 m contour.
-- The hole routing uses only the OSM end points. A few championship tees (holes 10 and 12) sit out in the dunes, with
-  a corridor of rough cut through to them.
+- The survey is from 2011-12 and the outlines are newer. See `tools/course-data/README.md` for what is still estimated.
 - Pot bunker faces are steep but not vertical (about 60 degrees), so that a heightfield can represent them. On low
   quality the green patches are 1 m, which gives greenside bunker faces a slightly soft edge.
 - The putting green world's `tees` are start positions on the green, so their surface is `green`, not `tee`.
@@ -163,12 +145,7 @@ downhill all the way, 63 m down to 41 m, so the fairway shows below the tee and 
 
 ## Courses
 - **Gullane No. 1 and No. 2** share `terrain-base.js` land (`COURSE_ENV`).
-- No. 2 uses a larger inner area, reaching n -1200 and e -2160.
-- On No. 2 the village stops at n -340, so No. 2's 1st tee and 18th green are clear.
-- On No. 2, No. 1's hole lines count as club land: unmown rough strips, not out of bounds (`COURSE_STYLE.neighbour` in
-  `course-world.js`).
-- No. 2's Park-style bunkering is sparser: `bunkerDensity` 0.65 gives 2–6 pot bunkers per hole. The thinning uses its own
-  RNG, so No. 1 is unchanged.
+- The inner area grows to fit each course's tees and fairways. The other course's mown ground is painted as well.
 - Tee sets come from the course: `world.teeSets`. Each hole has `backTee`, the longest set.
 - Dev page: `?course=gullane-2`.
 
@@ -217,3 +194,9 @@ The style note is `src/world/ART-DIRECTION.md`. What it added:
   tone mapping, sRGB output and dither. The sun glow appears only while the sun disc is actually visible, which is
   tested by sampling the HDR frame. It respects `renderer.toneMappingExposure`. Grade and bloom come from the weather
   (`grade` key) and the time of day.
+
+## Drawing cost
+- **Ground shader cost**: it is most of the frame on phones. `makeNoiseGradientTexture` bakes the noise slopes (one fetch instead of
+  four in `nGrad`), low quality compiles with `TERRAIN_LQ` (no finest blade layer), and `DRAW_ORDER` draws everything standing on the
+  ground first, then patches, coarse ground, sea and sky, so hidden pixels are not shaded. Keep new opaque props at renderOrder 0.
+- **Gorse** is split into 170 m cells that are culled separately; cells beyond 200 to 600 m (by quality) use a 40-triangle bush.

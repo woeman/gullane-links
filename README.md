@@ -31,9 +31,10 @@ To try changes locally: `cd source && npm run dev`, then open the address it pri
 
 ## Adding art
 
-Drop PNGs into `source/public/art/` (file names are listed in `source/src/game/README.md`) and rebuild. They are inlined into the single file.
+Drop WebP or PNG pictures into `source/public/art/` (file names are listed in `source/src/game/README.md`) and rebuild. They are inlined into the single file.
 
 ## Notes
 
 - `source/ARCHITECTURE.md` explains how the code is split (world, physics, caddie and audio, game and UI).
-- Course data comes from OpenStreetMap (hole routing) and open elevation tiles; scorecard figures from public sources.
+- Course outlines come from OpenStreetMap (via Overture Maps) and ground heights from the Scottish Government lidar survey; scorecard figures from public sources. The licences need the credits at the bottom of Settings, so keep them.
+- Hamish's voice is pre-recorded in `source/voice/hamish.voice`. If you change any of his lines, run `node src/caddie/voice.test.js` and see `source/tools/voice/README.md`.

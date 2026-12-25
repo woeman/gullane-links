@@ -455,7 +455,7 @@ export function makeDuneHummocks(data, coastSD, quality = 'medium') {
     const i0 = Math.floor(x - inner.x0), j0 = Math.floor(z - inner.z0);
     if (i0 < 24 || j0 < 24 || i0 >= W - 24 || j0 >= H - 24) return false;
     const c = cls[j0 * W + i0];
-    if (c !== SID.DUNE && c !== SID.OOB && c !== SID.DEEP) return false;
+    if (c !== SID.DUNE) return false; // the real land needs no invented mounds inland
     // Keep at least 22 m clear of mown play (fairway, green, fringe, tee, semi, bunker)
     for (const [dx, dz] of [[0, -22], [0, 22], [-22, 0], [22, 0], [-16, -16], [16, -16], [-16, 16], [16, 16]]) {
       const k = (j0 + dz) * W + (i0 + dx);
@@ -795,17 +795,7 @@ export function makeDistantPeople(data, holes, coastSD, env, quality = 'medium')
     }
   }
 
-  // 2) Village lane walkers (east of the village dry-stone dyke, outside OOB)
-  if (env?.villageE != null && quality !== 'low') {
-    const vx = env.villageE + 11.5;
-    const zMax = Math.min(440, (env.villageZ1 ?? 500) - 30);
-    if (zMax > 180) {
-      actors.push({ kind: 'walker', holeIdx: -1, x0: vx, z0: 150, x1: vx + 1, z1: Math.min(265, zMax), speed: 1.05, phase: 12, pauseFrac: 0.1, color: palette[2], hasBag: false, hasDog: false });
-      if (zMax > 330) actors.push({ kind: 'walker', holeIdx: -1, x0: vx + 0.5, z0: 270, x1: vx - 0.5, z1: zMax, speed: 0.95, phase: 47, pauseFrac: 0.1, color: palette[5], hasBag: false, hasDog: false });
-    }
-  }
-
-  // 3) Distant golfers strolling along other holes (automatically hidden when near the active hole!)
+  // 2) Distant golfers strolling along other holes (automatically hidden when near the active hole!)
   const nGolfers = quality === 'low' ? 4 : quality === 'high' ? 10 : 8;
   let addedG = 0;
   for (let hi = 0; hi < holes.length && addedG < nGolfers; hi++) {

@@ -8,6 +8,7 @@ import { createEffects } from './effects.js';
 import { createCameraRig } from './camera-rig.js';
 import { createSwingInput } from './swing.js';
 import { createGolfer } from './golfer.js';
+import { pickReaction } from './golfer-reactions.js';
 import { createWeather, restoreWeather, MPH } from './weather.js';
 import { createRound, holeIndex, cardOf, maxStrokes, vsPar, computeTeeOrder, nextPlayer, v3, roundSummary, MODES } from './round.js';
 import { saveInProgress, clearInProgress, saveRound, storage, loadRounds } from './storage.js';
@@ -16,6 +17,8 @@ import { createHud } from '../ui/hud.js';
 import { renderScorecard } from '../ui/scorecard.js';
 import { modal, passScreen, settingsPanel } from '../ui/screens.js';
 import { h, icon, fmtVsPar, LIE_NAMES } from '../ui/dom.js';
+import { voice } from '../caddie/voice.js';
+import { PAUSE_LINES } from '../caddie/lore.js';
 import { headerScene, emblem, confetti } from '../ui/art.js';
 
 const YD = 0.9144;
@@ -57,6 +60,7 @@ export class Session {
     this.fx = createEffects(scene, engine);
     this.rig = createCameraRig(engine.camera, () => this.world);
     this.golfer = createGolfer(scene);
+    voice.setNames(this.cfg.names);
     this.otherBalls = [];
     this.buildUi();
     if (!this.practice) {
@@ -64,10 +68,24 @@ export class Session {
       this.round.players.forEach((p, i) => { if (i > 0) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.0214, 12, 8), new THREE.MeshBasicMaterial({ color: p.color })); scene.add(m); this.otherBalls[i] = m; } });
     }
     const a = deps.audio; try { a.setMuted(!app.settings.sound); a.setAmbience({ windSpeed: this.weather.wind.speed, nearSea: this.seaNear(), weather: this.weather.kind }); } catch (e) { console.warn(e); }
-    // warm-up render so the first frame after the loading screen is not black
     engine.camera.position.set(0, 50, 50);
+    await this.warmUp();
     screens.clear();
     if (this.practice) this.startPractice(); else this.beginHole(!!this.snapshot);
+  }
+
+  // Build every shader behind the loading screen, hidden objects included. Otherwise a phone stops for a moment
+  // the first time something appears, which is usually the ball trail at the instant of the first strike.
+  async warmUp() {
+    const { renderer, camera } = this.app.engine; let target = null;
+    try {
+      // the post chain draws the scene into a texture, and three.js builds different shaders for that
+      if (this.world.postProcessing) { target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); renderer.setRenderTarget(target); }
+      const ready = renderer.compileAsync(this.scene, camera);
+      renderer.setRenderTarget(null);
+      await Promise.race([ready, wait(5000)]);
+    } catch (e) { console.warn('[warmup]', e); }
+    renderer.setRenderTarget(null); target?.dispose();
   }
 
   // Time of day comes from setup (round and resume) or the last setup for practice. The world blends lights and sky.
@@ -150,7 +168,7 @@ export class Session {
     if (!resuming || !r.players.some((p) => p.ball)) { if (r.cursor > 0 && !resuming) this.weather.newHole(); r.teeOrder = computeTeeOrder(r); }
     this.hud.setHole({ title: `Hole ${hole.number}`, sub: `${hole.name} · Par ${hole.par} · ${yards} yds` });
     try { deps.audio.setAmbience({ windSpeed: this.weather.wind.speed, nearSea: this.seaNear(), weather: this.weather.kind }); } catch { /* */ }
-    this.hud.hideResult(); this.vis.clearTracer(); this.golfer?.hide();
+    this.hud.hideResult(); this.vis.clearTracer(); this.golfer?.hide(); this.app.gameRoot.classList.remove('reaction-cam');
     this.updateOtherBalls();
     this.save();
     if (this.app.settings.flyover && !r.flown.includes(r.cursor) && hole.pathPoints?.length >= 2) {
@@ -159,7 +177,8 @@ export class Session {
       const intro = this.caddie.holeIntro({ hole, teeSet: this.cfg.teeSet, wind: this.weather.wind, weather: this.weather.kind, playerName: r.players[r.teeOrder[0]].name, holeYards: yards, ...this.introCtx(r.teeOrder[0]) });
       const lines = intro.lines?.length ? intro.lines : [intro.text];
       const closeCard = this.showHoleCard(hole, yards, lines[0], intro.mood);
-      if (lines.length > 1) this.introTimer = setTimeout(() => this.hud.sayQueue(lines.slice(1), intro.mood), 2600);
+      const spoken = voice.say(lines[0]);
+      if (lines.length > 1) this.introTimer = setTimeout(() => this.hud.sayQueue(lines.slice(1), intro.mood), Math.max(2600, spoken + 200));
       this.introSaid = r.cursor;
       const pts = hole.pathPoints.map((p) => p.clone());
       // end the flyover exactly where the first shot's golfer view will be
@@ -175,12 +194,13 @@ export class Session {
     this.nextTurn(true);
   }
 
-  // one-off first-round tip: queued after whatever Hamish is saying
+  // One-off first-round tip: queued after whatever Hamish is saying. Returns roughly how long he talks (ms).
   tip(event, after = null) {
-    if (!this.firstRound) return after ? this.hud.say(after.text, after.mood) : undefined;
+    if (!this.firstRound) return after ? this.hud.say(after.text, after.mood) : 0;
     let t = null; try { t = this.caddie.firstTimeTip?.(event) || null; } catch { t = null; }
-    if (!t) { if (after) this.hud.say(after.text, after.mood); return; }
-    this.hud.sayQueue([after, t].filter(Boolean));
+    if (!t) return after ? this.hud.say(after.text, after.mood) : 0;
+    if (!after) { this.hud.sayAfter(t); return 0; } // the hole intro may still be going
+    return this.hud.sayQueue([after, t]);
   }
 
   // caddie context: where we are, and how this player has done so far this round (scores to par, oldest first)
@@ -236,28 +256,25 @@ export class Session {
     this.computeSuggestion(true);
     this.vis.clearTracer();
     this.state = 'aim'; this.hud.setMode('aim'); this.hud.hint(this.app.settings.swingStyle === 'meter' ? 'Drag sideways to aim' : 'Pull down, flick up · drag sideways to aim');
+    this.app.gameRoot.classList.remove('reaction-cam');
     this.camMode = 'behind'; this.applyCamera(true);
     this.updateHudForShot(); this.refreshPreview(true);
     // caddie
-    const s = this.shot; const club = this.bag[s.clubIdx];
+    const s = this.shot; const club = this.bag[s.clubIdx]; let advice = null;
     if (this.cfg.tutorial) { /* the lesson card does the talking */ }
-    else if (s.putting && this.world.surfaceAt(ball.x, ball.z) === SURF.GREEN) { const gr = this.greenRead(); this.hud.say(gr.text, gr.mood); }
+    else if (s.putting && this.world.surfaceAt(ball.x, ball.z) === SURF.GREEN) { advice = this.greenRead(); }
     else if (this.practice !== 'putting' && !(strokes === 0 && this.introSaid === r?.cursor && pi === r?.teeOrder[0])) {
       const w = this.weather.wind;
-      const adv = this.caddie.clubAdvice({ club, distanceYds: Math.round(yds(distM)), playsLikeYds: s.playsLikeYds, lie, wind: w, elevationDeltaM: target.y - ball.y,
+      advice = this.caddie.clubAdvice({ club, distanceYds: Math.round(yds(distM)), playsLikeYds: s.playsLikeYds, lie, wind: w, elevationDeltaM: target.y - ball.y,
         relativeAngle: w.dir - yaw, mode: this.mode, ...this.where(), isTeeShot: strokes === 0 && !this.practice, playerName: r?.players[pi]?.name, hazardsAhead: this.hazardsAhead(ball, yaw, distM) });
-      this.hud.say(adv.text, adv.mood);
     } else if (strokes === 0 && !this.practice && this.app.settings.flyover === false) {
       const yards = hole.yards?.[this.cfg.teeSet] ?? hole.yards?.yellow;
       const intro = this.caddie.holeIntro({ hole, teeSet: this.cfg.teeSet, wind: this.weather.wind, weather: this.weather.kind, playerName: r.players[pi].name, holeYards: yards, ...this.introCtx(pi) });
       this.hud.sayQueue(intro.lines?.length ? intro.lines : [intro.text], intro.mood);
     }
     this.introSaid = -1;
-    if (this.firstRound) {
-      if (strokes === 0 && r?.cursor === 0) this.tip('teeShot');
-      else if (s.putting) this.tip('putt');
-      else if (this.weather.wind.speed > 6) this.tip('wind');
-    }
+    const tipFor = !this.firstRound ? null : strokes === 0 && r?.cursor === 0 ? 'teeShot' : s.putting ? 'putt' : this.weather.wind.speed > 6 ? 'wind' : null;
+    if (tipFor) this.tip(tipFor, advice); else if (advice) this.hud.say(advice.text, advice.mood);
     this.save();
   }
 
@@ -316,7 +333,7 @@ export class Session {
     if (s.putting) { try { s.targetPower = safeCall('puttPowerFor', { world: this.world, start: s.ball, holePos: this.hole.pin, mode: this.mode }); } catch { s.targetPower = 0.3; } }
     this.hud.setClubs(this.bag, s.clubIdx, s.suggestedIdx, (c) => this.clubCarry(c));
     if (!silent) { try { deps.audio.play('ui_click'); } catch { /* */ } this.emit('club', this.bag[s.clubIdx].id); }
-    if (wasPutting !== s.putting && !silent) this.applyCamera();
+    if (!silent) { if (wasPutting !== s.putting) this.applyCamera(); else this.placeGolfer(); }
     this.refreshPreview(true);
   }
 
@@ -331,7 +348,7 @@ export class Session {
   placeGolfer() {
     const s = this.shot; if (!s || !this.golfer) return;
     const pi = this.practice ? 0 : s.pi; this.golfer.setPlayer(pi);
-    this.golfer.place(s.ball, s.yaw, !!this.app.settings.leftHanded, !!s.putting);
+    this.golfer.place(s.ball, s.yaw, !!this.app.settings.leftHanded, !!s.putting, { club: this.bag[s.clubIdx], heightAt: (x, z) => this.world.heightAt(x, z) });
   }
 
   applyCamera(snap = false) {
@@ -487,14 +504,14 @@ export class Session {
     const snd = id !== 'PT' && Math.abs(accuracy) > 0.65 ? 'mishit' : (deps.strikeSoundFor?.(club) || 'strike_iron');
     try { if (id !== 'PT') a.play('swing', { power }); } catch { /* */ }
     const impactT = this.golfer?.impactDelay?.(s.putting) ?? (s.putting ? 0.3 : 0.22);
-    if (!s.putting && Math.abs(accuracy) < 0.06 && power > 0.55) { this.rig.punch?.(Math.min(1, power)); this.pureStrike = true; } else this.pureStrike = false;
+    if (!s.putting && Math.abs(accuracy) < 0.06 && power > 0.55) { this.rig.punch?.(Math.min(1, power), impactT); this.pureStrike = true; } else this.pureStrike = false;
     this.flight = { result, t: -impactT, idx: 0, putting: s.putting, power, accuracy, club, evIdx: 0, trail: [], struck: false, trailOn: false, landed: false, lie: s.lie, yaw: s.yaw, strikeSnd: snd, impactSynced: false };
     this.golfer?.strike(power, (over) => {
       if (this.flight && !this.flight.struck) {
         this.flight.t = Math.max(0, over);
         this.flight.impactSynced = true;
       }
-    });
+    }, { miss: accuracy });
     this.fx?.trailClear();
     this.vis.clearTracer();
     this.lastSwing = { power, accuracy, club: club.id };
@@ -612,17 +629,36 @@ export class Session {
       card.strokes = maxStrokes(round, hole.par); card.done = true; card.pickedUp = true; holedOut = true;
       this.hud.message('Picked up', `Maximum score for this hole: ${card.strokes}`, 3000);
     }
+    let talk = 0; // how long Hamish talks about it (ms)
     if (this.firstRound) {
       const ev = penalty ? 'penalty' : r.holed ? (card.strokes - hole.par < 0 ? 'birdie' : card.putts >= 3 ? 'threePutt' : null)
         : card.putts >= 3 && surf === SURF.GREEN ? null
           : ({ [SURF.FAIRWAY]: 'fairway', [SURF.ROUGH]: 'rough', [SURF.DEEP_ROUGH]: 'deepRough', [SURF.DUNE]: 'deepRough', [SURF.BUNKER]: 'bunker', [SURF.GORSE]: 'gorse', [SURF.GREEN]: 'green' })[surf] || null;
-      if (ev) this.tip(ev, react?.text ? react : null); else if (react?.text) this.hud.say(react.text, react.mood);
-    } else if (react?.text) this.hud.say(react.text, react.mood);
+      if (ev) talk = this.tip(ev, react?.text ? react : null); else if (react?.text) talk = this.hud.say(react.text, react.mood);
+    } else if (react?.text) talk = this.hud.say(react.text, react.mood);
     this.save();
-    await this.pauseFor(holedOut || penalty ? 3000 : 2300);
+    const mood = pickReaction({ holed: r.holed, strokes: card.strokes, d: card.strokes - hole.par, penalty: !!penalty, pickedUp: card.pickedUp, putting: f.putting,
+      feet: toPin * 3.281, wasFeet: flatDist(s.ball, hole.pin) * 3.281, onGreen: surf === SURF.GREEN });
+    const extra = this.golferReacts(mood, r.holed ? 550 : penalty ? 900 : f.putting ? 600 : 1300, r.holed ? 0 : 700);
+    // Let him finish before the next shot (a tap still skips). After holing out he has the hole-complete card to talk over as well.
+    await this.pauseFor(Math.max((holedOut || penalty ? 3000 : 2300) + extra, Math.min(12000, talk + 300 - (holedOut ? 3000 : 0))));
     if (this.disposed) return;
     this.hud.hideResult();
     this.nextTurn();
+  }
+
+  // Cut to the golfer for a moment when the shot deserves it (or not, see pickReaction). Returns ms of extra pause.
+  golferReacts(name, delay, extra = 0) {
+    if (!name || !this.golfer || this.camMode === 'overhead') return 0;
+    const s = this.shot; const pos = new THREE.Vector3(), look = new THREE.Vector3();
+    clearTimeout(this.reactTimer);
+    this.reactTimer = setTimeout(() => {
+      if (this.disposed || this.shot !== s || (this.state !== 'result' && this.state !== 'holeDone')) return;
+      const narrow = this.app.engine.camera.aspect < 0.85;
+      if (!this.golfer.react(name)) return;
+      this.golfer.portrait(pos, look, { dist: narrow ? 3.4 : 3.0, narrow, avoid: this.hole?.pin }); this.rig.portrait(pos, look); this.app.gameRoot.classList.add('reaction-cam');
+    }, delay / Math.max(1, this.timeScale));
+    return extra;
   }
 
   walkBackToPlay(from, to) {
@@ -697,6 +733,7 @@ export class Session {
       h('div', { class: 'note' }, 'Round saved to your profile.'));
     this.endModal = modal(this.app.gameRoot, { title: 'Round complete', content, cls: 'end', onClose: () => this.app.exitToMenu() });
     if (anyPb) confetti(this.app.gameRoot);
+    if (sumText) voice.say(sumText.text);
   }
 
   // ---------- practice ----------
@@ -746,7 +783,8 @@ export class Session {
       const left = flatDist(r.rest, this.hole.pin) * 3.281;
       this.hud.result([['Putt', `${Math.round((r.totalYds || 0) * 3)} ft`], [r.holed ? 'Result' : 'Left', r.holed ? 'Holed!' : `${Math.round(left)} ft`]]);
       if (r.holed) { this.stats.holed++; this.hud.message('In the hole!', '', 1600, 'great'); }
-      await this.pauseFor(1800); if (this.disposed) return;
+      const extra = r.holed && flatDist(s.ball, this.hole.pin) * 3.281 > 12 ? this.golferReacts('joy', 500, 900) : 0;
+      await this.pauseFor(1800 + extra); if (this.disposed) return;
       if (r.holed || this.pinPutts >= 3) { this.nextPin(); return; }
       this.practiceBall = r.rest.clone();
     }
@@ -769,7 +807,9 @@ export class Session {
     const close = () => { this.paused = false; };
     const btn = (label, fn, cls = '') => h('button', { class: `btn ${cls}`, type: 'button', onClick: fn }, h('span', {}, label));
     let m;
+    voice.hush();
     const content = h('div', { class: 'pause-menu' },
+      h('p', { class: 'pause-line' }, PAUSE_LINES[Math.floor(Math.random() * PAUSE_LINES.length)]),
       btn('Resume', () => m.close(), 'primary'),
       !this.practice ? btn('Scorecard', () => { m.close(); this.showScorecard(); }) : null,
       !this.practice && this.state === 'aim' ? btn('Pick up ball (this hole)', () => { m.close(); this.pickUp(); }) : null,
@@ -881,9 +921,9 @@ export class Session {
     this.disposed = true; removeEventListener('keydown', this.keyHandler);
     this.advanceNow?.(); this.rig?.skipFlyover();
     try { this.world?.dispose?.(); } catch (e) { console.warn(e); }
-    this.golfer?.dispose(); this.vis?.dispose(); this.fx?.dispose(); this.env?.dispose(); this.hud?.dispose(); this.endModal?.node.remove(); this.holeCardEl?.remove(); clearTimeout(this.introTimer);
+    this.golfer?.dispose(); this.vis?.dispose(); this.fx?.dispose(); this.env?.dispose(); this.hud?.dispose(); this.endModal?.node.remove(); this.holeCardEl?.remove(); clearTimeout(this.introTimer); clearTimeout(this.reactTimer); this.app.gameRoot.classList.remove('reaction-cam');
     this.otherBalls.forEach((m) => m && this.scene.remove(m));
-    this.stage?.remove(); this.swingCanvas?.remove();
+    this.swing?.dispose(); this.stage?.remove(); this.swingCanvas?.remove();
     this.app.gameRoot.querySelectorAll('.modal, .pass, .modal-screen').forEach((n) => n.remove());
     this.scene?.traverse((o) => { o.geometry?.dispose?.(); });
   }

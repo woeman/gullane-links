@@ -494,10 +494,13 @@ export function skylark(ctx, dest, t, { duration = 3, distance = 0.7 } = {}) {
 // ---------------------------------------------------------------------------------------------
 // Output chain: sfx + ambience -> master gain -> gentle limiter -> destination.
 
+const AMB_LEVEL = 0.6;
+
 function buildChain(ctx) {
   const master = gainNode(ctx, 1);
   const sfx = gainNode(ctx, 0.9);
-  const amb = gainNode(ctx, 0.6);
+  const amb = gainNode(ctx, AMB_LEVEL);
+  const voice = gainNode(ctx, 1.15); // Hamish (src/caddie/voice.js)
   let last = master;
   if (ctx.createDynamicsCompressor) {
     const comp = ctx.createDynamicsCompressor();
@@ -505,8 +508,8 @@ function buildChain(ctx) {
     master.connect(comp); last = comp;
   }
   last.connect(ctx.destination);
-  sfx.connect(master); amb.connect(master);
-  return { master, sfx, amb };
+  sfx.connect(master); amb.connect(master); voice.connect(master);
+  return { master, sfx, amb, voice };
 }
 
 function getAudioContextClass() {
@@ -606,6 +609,17 @@ export const audio = {
     if (!ctx || muted || ctx.state === 'closed') return;
     if (ctx.state !== 'running' && typeof document !== 'undefined' && document.hidden) return;
     try { synth(name, ctx, bus.sfx, ctx.currentTime + 0.005, opts || {}); } catch (e) { /* ignore */ }
+  },
+
+  /** Where Hamish's voice plays, or null before init(). */
+  voiceOut() { return bus ? bus.voice : null; },
+  /** Bring the wind and sea down for `seconds` while he talks. */
+  duck(seconds) {
+    if (!ctx || !bus) return;
+    try {
+      const g = bus.amb.gain, t = ctx.currentTime;
+      g.cancelScheduledValues(t); g.setTargetAtTime(AMB_LEVEL * 0.45, t, 0.12); g.setTargetAtTime(AMB_LEVEL, t + seconds, 0.5);
+    } catch (e) { /* ignore */ }
   },
 
   /** For debugging / the dev page. */

@@ -14,30 +14,43 @@ export function resolveQuality(q) {
   return device.coarse || Math.min(screen.width, screen.height) < 600 || weak ? 'low' : 'medium';
 }
 
-export function createEngine(container, quality, configureRenderer) {
+export function createEngine(container, quality, configureRenderer, pixelRatio = 0) {
   const q = resolveQuality(quality);
-  const renderer = new THREE.WebGLRenderer({ antialias: !device.coarse && q !== 'low', powerPreference: 'high-performance' });
+  // Phones and tablets get MSAA too: their tile-based GPUs do it cheaply, and it hides the lower pixel ratio.
+  // Medium and high draw through the post chain, which has its own.
+  const renderer = new THREE.WebGLRenderer({ antialias: q === 'low' ? device.coarse : !device.coarse, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = q !== 'low';
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // high: full DPR up to 2. medium: 1.5 (the post chain runs at drawing-buffer size). low: 1.5 on phones, 1 elsewhere.
-  const maxPR = q === 'high' ? 2 : q === 'medium' ? 1.5 : device.phone ? 1.5 : 1;
+  // Pixel ratio: where each quality starts, and the limits the governor (perf-governor.js) may move it between.
+  const dpr = window.devicePixelRatio || 1;
+  const [startPR, minPR, maxPR] = q === 'high' ? [2, 0.9, 2] : q === 'medium' ? [1.5, 0.75, 1.5]
+    : device.phone ? [1.5, 0.8, 2] : device.tablet ? [1.25, 0.7, 2] : [1, 0.6, 1.25];
+  const limits = { min: Math.min(dpr, minPR), max: Math.min(dpr, maxPR) };
   try { configureRenderer?.(renderer, q); } catch (e) { console.warn(e); }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPR));
+  const clampPR = (r) => Math.max(limits.min, Math.min(limits.max, r));
+  renderer.setPixelRatio(clampPR(pixelRatio || startPR));
   renderer.domElement.className = 'gl';
   container.prepend(renderer.domElement);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 20000);
-  const engine = { renderer, camera, quality: q, scene: null, onResize: [] };
+  const engine = { renderer, camera, quality: q, scene: null, onResize: [], pixelRatioLimits: limits, needsFrame: true };
   function resize() {
     const w = container.clientWidth || innerWidth, hgt = container.clientHeight || innerHeight;
-    renderer.setSize(w, hgt, false); camera.aspect = w / hgt;
+    renderer.setSize(w, hgt, false); engine.needsFrame = true; // resizing clears the canvas
+    camera.aspect = w / hgt;
     camera.fov = w / hgt < 0.8 ? 55 : 50; // portrait phones see a bit more (art direction: keep 50-55)
     camera.updateProjectionMatrix(); engine.onResize.forEach((f) => f(w, hgt));
   }
-  addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
+  const turned = () => setTimeout(resize, 200);
+  addEventListener('resize', resize); addEventListener('orientationchange', turned);
   engine.resize = resize; resize();
+  engine.setPixelRatio = (r) => { renderer.setPixelRatio(clampPR(r)); engine.needsFrame = true; };
+  engine.dispose = () => {
+    removeEventListener('resize', resize); removeEventListener('orientationchange', turned);
+    engine.onResize.length = 0; renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
+  };
   engine.size = () => ({ w: container.clientWidth || innerWidth, h: container.clientHeight || innerHeight });
   return engine;
 }

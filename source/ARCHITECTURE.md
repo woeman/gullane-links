@@ -413,3 +413,11 @@ For **caddie**: everything in the 2026-11-29 checklist is wired:
 - **No. 1 H11:** the dune shoulder right of the approach is capped 3.5 m above the tee-to-green line (`crestCap` tweak).
   It is now +3.1 m at 405 m, down from +5.2 m.
 - Fairway widths, greens, tees and bunkers are unchanged; the per-hole sanity stats are identical.
+
+### From TERRAIN & COURSE: both courses from real data
+Older notes above about generated fairways, `HOLE_TWEAKS`, `crestCap`, `villageE` and hole 15 of No. 2 being estimated no
+longer apply. Greens, fairways, bunkers and tees are now mapped outlines on surveyed ground. See `src/world/README.md`
+and `tools/course-data/README.md` (sources, licences, what is still estimated).
+- No. 1's stroke indices are now the men's card (the old list was the ladies'), and hole 11 is "Maggie's Loup".
+- `lengthYds` can differ from the card by up to about 12 yds, because tees sit where they really are.
+- `src/game/stubs/world.js` still decodes the old height format. It is only used if the real world fails to load.

@@ -6,6 +6,7 @@ import { WEATHER } from '../game/weather.js';
 import { titleScene, loadingScene, headerScene, modeArt, weatherArt, timeOfDayArt, difficultyArt, teeMarker, emblem, attachParallax } from './art.js';
 import { THEME_ORDER, THEMES, activeTheme, resolveTheme, themePreviewArt } from './themes.js';
 import { deps } from '../game/deps.js';
+import { LINKS_LORE } from '../caddie/lore.js';
 import { getPortrait as stubPortrait } from '../game/stubs/portrait.js';
 
 const portrait = (m) => { try { return (deps.getPortrait || stubPortrait)(m); } catch { return stubPortrait(m); } };
@@ -24,8 +25,8 @@ const TIPS = [
   'Gullane Hill: the view from the 7th tee is one of the best in Scotland.',
   'Two-tap meter fan? Switch swing style in Settings.',
   'Pass the phone between players: furthest from the hole plays first.',
+  ...LINKS_LORE,
 ];
-export const ART = { loading: 'art/loading.png', title: 'art/title.png' };
 
 export function createScreens(root) {
   const layer = h('div', { class: 'screens' }); root.append(layer);
@@ -129,9 +130,11 @@ export function settingsPanel(settings, onChange, onBack, inGame = false) {
       h('section', { class: 'set-sec' }, h('h3', {}, 'Theme'), segmented(themeOpts, resolveTheme(settings.theme), set('theme'), 'themes cards'),
         h('div', { class: 'note' }, 'Changes the look right away without interrupting your round.')),
       h('section', { class: 'set-sec' }, h('h3', {}, 'Swing style'), segmented([{ value: 'drag', label: 'Drag & flick', sub: 'Pull down, flick up' }, { value: 'meter', label: 'Two-tap meter', sub: 'Tap, tap, tap' }], settings.swingStyle, set('swingStyle'))),
-      h('section', { class: 'set-sec' }, h('h3', {}, 'Graphics quality'), segmented(['auto', 'low', 'medium', 'high'].map((q) => ({ value: q, label: q[0].toUpperCase() + q.slice(1) })), settings.quality, set('quality')),
+      h('section', { class: 'set-sec' }, h('h3', {}, 'Graphics quality'), segmented(['auto', 'low', 'medium', 'high'].map((q) => ({ value: q, label: q[0].toUpperCase() + q.slice(1) })), settings.quality, set('quality')), h('div', { class: 'toggles set-gap' }, toggle('Show speed', !!settings.showFps, set('showFps'))),
         h('div', { class: 'note' }, 'Quality changes apply from the next round.')),
-      h('section', { class: 'set-sec toggles' }, toggle('Sound', settings.sound, set('sound')), toggle('Hole flyover', settings.flyover, set('flyover')), toggle('Left-handed layout', settings.leftHanded, set('leftHanded')))));
+      h('section', { class: 'set-sec toggles' }, toggle('Sound', settings.sound, set('sound')), toggle('Hamish speaks', settings.voice, set('voice')), toggle('Hole flyover', settings.flyover, set('flyover')), toggle('Left-handed layout', settings.leftHanded, set('leftHanded'))),
+      h('div', { class: 'note' }, 'Course outlines © OpenStreetMap contributors, via Overture Maps (ODbL). Ground heights: Scottish Government lidar, Crown copyright Scottish Government, SEPA and Scottish Water (2012), Open Government Licence v3.'),
+      h('div', { class: 'note' }, 'Hamish has a made-up, computer-generated voice. It is a blend built from the CSTR VCTK Corpus (University of Edinburgh, CC BY 4.0) and spoken with Qwen3-TTS.')));
 }
 
 function profilePanel(names, profileFor, onBack, pick) {

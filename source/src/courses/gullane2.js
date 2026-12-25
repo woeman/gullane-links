@@ -2,15 +2,14 @@
 //
 // Sources:
 //  - Hole routing: OpenStreetMap golf=hole ways 836154106..836154123 (© OpenStreetMap contributors, ODbL).
-//    Hole 15 is not mapped in OSM; its tee and green are estimated between the 14th green and 16th tee.
-//    The first estimate put the 15th green 19 m from the 6th tee, under that tee's furniture, so the green was moved
-//    from (e -1340, n -860) to (e -1300, n -885): about 71 m from the 16th tee and 77 m from the 6th.
 //  - Pars, stroke indices, yardages and ratings: published club scorecard (via GolfPass).
-//  - Elevation: shared Gullane heightmap (./gullane-height.js).
+//  - Greens, fairways, bunkers and tees: mapped outlines in ./gullane-shapes.js (same source and licence).
+//  - Elevation: shared Gullane survey (./gullane-height.js).
 // Same coordinate conventions as gullane1.js. The scorecard has no separate championship tees: White is the back tee.
 // The club publishes no hole names for No. 2, so holes are named by number.
 
 import { GULLANE_HEIGHT } from './gullane-height.js';
+import { GULLANE_2_SHAPES } from './gullane-shapes.js';
 
 export const GULLANE_NO2 = {
   id: 'gullane-2',
@@ -39,9 +38,9 @@ export const GULLANE_NO2 = {
     { number: 12, name: 'The Twelfth', par: 4, si: 10, yards: { white: 419, yellow: 408, red: 372 }, tee: { e: -1707, n: -712 }, green: { e: -1995, n: -949 } },
     { number: 13, name: 'The Thirteenth', par: 4, si: 2, yards: { white: 400, yellow: 384, red: 305 }, tee: { e: -1922, n: -1009 }, green: { e: -1650, n: -812 } },
     { number: 14, name: 'The Fourteenth', par: 4, si: 12, yards: { white: 366, yellow: 336, red: 293 }, tee: { e: -1618, n: -833 }, green: { e: -1453, n: -1006 } },
-    { number: 15, name: 'The Fifteenth', par: 3, si: 18, yards: { white: 175, yellow: 167, red: 151 }, tee: { e: -1430, n: -985 }, green: { e: -1300, n: -885 } }, // tee/green estimated: hole 15 is missing from OpenStreetMap (green moved 47 m SE by the world engineer to clear the 6th/16th tees)
+    { number: 15, name: 'The Fifteenth', par: 3, si: 18, yards: { white: 175, yellow: 167, red: 151 }, tee: { e: -1435, n: -984 }, green: { e: -1318, n: -885 } }, // line not mapped; ends taken from the mapped tee and green
     { number: 16, name: 'The Sixteenth', par: 5, si: 4, yards: { white: 527, yellow: 471, red: 449 }, tee: { e: -1314, n: -836 }, green: { e: -854, n: -809 } },
     { number: 17, name: 'The Seventeenth', par: 4, si: 8, yards: { white: 361, yellow: 358, red: 349 }, tee: { e: -760, n: -752 }, green: { e: -481, n: -624 } },
     { number: 18, name: 'The Eighteenth', par: 4, si: 14, yards: { white: 305, yellow: 291, red: 279 }, tee: { e: -415, n: -577 }, green: { e: -264, n: -384 } },
-  ],
+  ].map((h) => ({ ...h, shapes: GULLANE_2_SHAPES.find((s) => s.number === h.number) })),
 };

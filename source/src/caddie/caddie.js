@@ -98,7 +98,8 @@ function cupsWords(n) {
 }
 
 function fill(template, vars) {
-  return template.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m));
+  return template.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m))
+    .replace(/\b(a) 8-iron/g, 'an 8-iron');
 }
 
 function capitalise(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }

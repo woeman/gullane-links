@@ -16,7 +16,7 @@ export const storage = {
   remove(key) { mem.delete(key); try { if (ok) localStorage.removeItem(PREFIX + key); } catch { /* ignore */ } },
 };
 
-export const DEFAULT_SETTINGS = { swingStyle: 'drag', sound: true, quality: 'auto', leftHanded: false, flyover: true, theme: 'railway' };
+export const DEFAULT_SETTINGS = { swingStyle: 'drag', sound: true, voice: true, quality: 'auto', leftHanded: false, flyover: true, theme: 'railway' };
 export const loadSettings = () => ({ ...DEFAULT_SETTINGS, ...(storage.get('settings', {}) || {}) });
 export const saveSettings = (s) => storage.set('settings', s);
 

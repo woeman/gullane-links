@@ -451,9 +451,12 @@ float gnoise(vec3 p) {
   return mat;
 }
 
+// Bushes are grouped into square cells, one InstancedMesh each, so cells outside the view are culled and distant
+// cells use a much simpler bush. Medium/high also draw the bushes round the camera with a detailed geometry.
+const GORSE_CELL = 170;
 export function makeGorse(data, quality) {
   const max = { low: 1800, medium: 4500, high: 7000 }[quality] || 4500;
-  const { W, H, cls, inner, heightAt } = data;
+  const { W, cls, inner, heightAt } = data;
   const rng = mulberry32(123);
   const cands = [];
   const sp = 3.4;
@@ -468,43 +471,64 @@ export function makeGorse(data, quality) {
   }
   const total = cands.length / 2;
   const keep = Math.min(1, max / Math.max(1, total));
-  const mats = [];
-  for (let k = 0; k < total && mats.length / 16 < max; k++) {
+  const buckets = new Map();
+  let n = 0;
+  for (let k = 0; k < total && n < max; k++) {
     if (rng() > keep) continue;
     const x = cands[k * 2], z = cands[k * 2 + 1];
     const s = 0.95 + rng() * 1.15;
     const y = heightAt(x, z) - 0.25 * s;
     const m = new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set((rng() - 0.5) * 0.12, rng() * 6.28, (rng() - 0.5) * 0.12)), S.set(s * (0.85 + rng() * 0.6), s * (0.62 + rng() * 0.52), s * (0.85 + rng() * 0.6)));
-    mats.push(...m.elements);
+    const key = `${Math.floor(x / GORSE_CELL)},${Math.floor(z / GORSE_CELL)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(...m.elements);
+    n++;
   }
-  const n = mats.length / 16;
-  const arr = new Float32Array(mats);
   const mat = makeGorseMaterial();
   // near: detailed 3-lump cushions; far: soft organic 2-lump cushions (no spiky black shards or dark cast blobs)
   const nearR = { low: 0, medium: 110, high: 160 }[quality] ?? 110;
-  const near = new THREE.InstancedMesh(gorseGeometry(1, 3, 9, false), mat, Math.max(1, Math.min(n, quality === 'high' ? 900 : 500)));
-  const far = new THREE.InstancedMesh(gorseGeometry(1, 2, 13, true), mat, Math.max(1, n));
-  near.count = 0; far.count = 0;
-  near.castShadow = quality !== 'low'; near.receiveShadow = true; near.frustumCulled = false;
-  far.castShadow = false; far.receiveShadow = true; far.frustumCulled = false;
-  near.name = 'gorse'; far.name = 'gorseFar';
-  const group = new THREE.Group(); group.add(far, near); group.name = 'gorseGroup';
+  const simpleD = { low: 200, medium: 380, high: 600 }[quality] ?? 380;
+  const farGeo = gorseGeometry(1, 2, 13, true), simpleGeo = gorseGeometry(0, 2, 13, true);
+  const near = new THREE.InstancedMesh(gorseGeometry(1, 3, 9, false), mat, Math.max(1, nearR ? Math.min(n, quality === 'high' ? 900 : 500) : 1));
+  near.count = 0;
+  near.castShadow = quality !== 'low'; near.receiveShadow = true; near.frustumCulled = false; near.name = 'gorse';
+  const group = new THREE.Group(); group.name = 'gorseGroup'; group.add(near);
+  const cells = [...buckets.values()].map((list) => {
+    const arr = new Float32Array(list), count = arr.length / 16;
+    const mesh = new THREE.InstancedMesh(farGeo, mat, count);
+    mesh.instanceMatrix.array.set(arr);
+    mesh.castShadow = false; mesh.receiveShadow = true; mesh.name = 'gorseFar';
+    mesh.computeBoundingSphere(); // over every bush; the bushes moved to `near` only ever shrink it
+    group.add(mesh);
+    return { arr, count, mesh, c: mesh.boundingSphere.center, r: mesh.boundingSphere.radius, split: false };
+  });
   let lx = 1e9, lz = 1e9;
   function update(cam) {
     if (Math.hypot(cam.x - lx, cam.z - lz) < 12) return;
     lx = cam.x; lz = cam.z;
-    let a = 0, b = 0;
+    let a = 0;
     const r2 = nearR * nearR;
-    for (let i = 0; i < n; i++) {
-      const dx = arr[i * 16 + 12] - cam.x, dz = arr[i * 16 + 14] - cam.z;
-      if (dx * dx + dz * dz < r2 && a < near.instanceMatrix.count) { near.instanceMatrix.array.set(arr.subarray(i * 16, i * 16 + 16), a * 16); a++; }
-      else { far.instanceMatrix.array.set(arr.subarray(i * 16, i * 16 + 16), b * 16); b++; }
+    for (const cell of cells) {
+      const d = Math.hypot(cell.c.x - cam.x, cell.c.z - cam.z) - cell.r;
+      cell.mesh.geometry = d > simpleD ? simpleGeo : farGeo;
+      const split = nearR > 0 && d < nearR;
+      if (!split && !cell.split) continue; // nothing to move in or out: the buffer on the GPU stays as it is
+      const { arr, count, mesh } = cell;
+      let b = 0;
+      for (let i = 0; i < count; i++) {
+        const o = i * 16, dx = arr[o + 12] - cam.x, dz = arr[o + 14] - cam.z;
+        const bush = arr.subarray(o, o + 16);
+        if (dx * dx + dz * dz < r2 && a < near.instanceMatrix.count) near.instanceMatrix.array.set(bush, 16 * a++);
+        else mesh.instanceMatrix.array.set(bush, 16 * b++);
+      }
+      mesh.count = b; mesh.visible = b > 0; mesh.instanceMatrix.needsUpdate = true;
+      cell.split = split;
     }
-    near.count = a; far.count = b;
-    near.instanceMatrix.needsUpdate = true; far.instanceMatrix.needsUpdate = true;
+    if (a || near.count) near.instanceMatrix.needsUpdate = true;
+    near.count = a; near.visible = a > 0;
   }
   update({ x: 0, z: 0 });
-  return { group, update, count: n };
+  return { group, update, count: n, geometries: [farGeo, simpleGeo] };
 }
 
 // ---------- marram / fescue tufts (instanced, wind sway) ----------
@@ -620,7 +644,7 @@ export function makeTufts(data, quality, uniforms) {
 
 // ---------- clubhouse + village ----------
 // Clubhouse, village houses, the kirk, dry-stone dykes and village trees live in buildings.js
-// (one merged mesh with a procedural masonry / harl / slate / pantile material). Honours env.villageE, env.villageZ1, env.clubhouse.
+// (one merged mesh with a procedural masonry / harl / slate / pantile material). Placed from env.houses, env.village, env.kirk and env.clubhouse.
 export function makeBuildings(env, heightAt, data = null, quality = 'medium') { return makeArtBuildings(env, heightAt, data, quality); }
 
 // Grass tufts that live around the camera only (rough, fescue, marram). Re-scattered when the camera moves.

@@ -1,5 +1,6 @@
 // In-game HUD: hole/player panel, wind, distances & lie, club selector, caddie bubble, buttons.
 import { h, icon, fmtVsPar, LIE_NAMES } from './dom.js';
+import { voice } from '../caddie/voice.js';
 
 const rc = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
 
@@ -17,7 +18,7 @@ export function createHud(root, cb, getPortrait) {
   el.tr = h('div', { class: 'hud-tr' }, el.btns, el.wind);
   el.info = h('div', { class: 'hud-panel hud-info' });
   el.portrait = h('button', { class: 'caddie-face', type: 'button', 'aria-label': 'Caddie', onClick: (e) => { e.stopPropagation(); cb.onCaddieTap(); } });
-  el.bubble = h('div', { class: 'caddie-bubble', onClick: (e) => { e.stopPropagation(); hideBubble(); } });
+  el.bubble = h('div', { class: 'caddie-bubble', onClick: (e) => { e.stopPropagation(); hud.hideBubble(); } });
   el.caddie = h('div', { class: 'hud-caddie' }, el.portrait, el.bubble);
   el.clubName = h('span', { class: 'club-name' }); el.clubDist = h('span', { class: 'club-dist' }); el.clubTag = h('span', { class: 'club-tag' });
   el.club = h('button', { class: 'club-current', type: 'button', 'aria-label': 'Choose club', onClick: (e) => { e.stopPropagation(); toggleClubs(); } }, el.clubName, el.clubDist, el.clubTag);
@@ -44,7 +45,7 @@ export function createHud(root, cb, getPortrait) {
   const wrap = h('div', { class: 'hud' }, el.tl, el.tr, el.side, el.caddie, el.extra, el.hint, el.clubGrid, el.msg, el.result, el.skip);
   root.append(wrap);
 
-  let bubbleTimer = null, msgTimer = null, resultTimer = null, queueTimer = null; let lastSay = null; let mood = null;
+  let bubbleTimer = null, msgTimer = null, resultTimer = null, queueTimer = null; let queue = null; let lastSay = null; let mood = null;
   function setPortrait(m) {
     if (m === mood) return; mood = m;
     const p = getPortrait(m) || '';
@@ -87,18 +88,25 @@ export function createHud(root, cb, getPortrait) {
       rc(el.clubGrid, ...bag.map((b, i) => h('button', { class: `club-chip${i === cur ? ' on' : ''}${i === sug ? ' sug' : ''}`, type: 'button', 'data-club': b.id,
         onClick: (e) => { e.stopPropagation(); toggleClubs(false); cb.onClubPick(i); } }, h('b', {}, b.short || b.id), h('small', {}, b.id === 'PT' ? 'Putt' : `${Math.round(carryOf(b))}`))));
     },
-    say(text, m = 'neutral', ms = 5200) {
-      if (!text) return; lastSay = { text, m }; setPortrait(m); el.bubble.textContent = text; el.bubble.classList.add('show'); wrap.classList.add('has-bubble');
-      clearTimeout(bubbleTimer); bubbleTimer = setTimeout(hideBubble, ms + text.length * 25);
+    // Shows the bubble and speaks it. The bubble stays up at least until Hamish has finished. Returns how long he talks (ms).
+    say(text, m = 'neutral', ms = 5200, queued = false) {
+      if (!queued) { clearTimeout(queueTimer); queue = null; }
+      if (!text) return 0; const spoken = voice.say(text); lastSay = { text, m }; setPortrait(m); el.bubble.textContent = text; el.bubble.classList.add('show'); wrap.classList.add('has-bubble');
+      wrap.style.setProperty('--caddie-h', `${el.caddie.offsetHeight}px`); // the shot result sits above the bubble on phones (style.css)
+      clearTimeout(bubbleTimer); bubbleTimer = setTimeout(hideBubble, Math.max(ms + text.length * 25, spoken + 700)); return spoken;
     },
-    // several bubbles in a row (hole intro: intro line, local note, wind read)
+    // several bubbles in a row (hole intro: intro line, local note, wind read). Returns roughly how long they take (ms).
     sayQueue(lines, m = 'neutral') {
-      clearTimeout(queueTimer); const list = lines.filter(Boolean); let i = 0;
-      const next = () => { if (i >= list.length) return; const it = list[i++]; const t = typeof it === 'string' ? it : it.text; hud.say(t, typeof it === 'string' ? m : it.mood || m, 2600); queueTimer = setTimeout(next, 3400 + t.length * 30); };
+      clearTimeout(queueTimer); const list = lines.filter(Boolean).map((it) => (typeof it === 'string' ? { text: it, mood: m } : it)); let i = 0; queue = list;
+      const slot = (t, spoken) => Math.max(3400 + t.length * 30, spoken + 400);
+      const next = () => { if (i >= list.length) { queue = null; return; } const it = list[i++]; const spoken = hud.say(it.text, it.mood || m, 2600, true); queueTimer = setTimeout(next, slot(it.text, spoken)); };
       next();
+      return list.reduce((ms, it) => ms + slot(it.text, voice.length(it.text)), 0);
     },
-    repeatSay() { if (el.bubble.classList.contains('show')) hideBubble(); else if (lastSay) hud.say(lastSay.text, lastSay.m); },
-    hideBubble() { clearTimeout(queueTimer); hideBubble(); },
+    // one more line: after the queue if he is part way through one, otherwise now
+    sayAfter(it) { if (queue) queue.push(it); else hud.say(it.text, it.mood); },
+    repeatSay() { if (el.bubble.classList.contains('show')) hud.hideBubble(); else if (lastSay) hud.say(lastSay.text, lastSay.m); },
+    hideBubble() { clearTimeout(queueTimer); queue = null; hideBubble(); voice.hush(); },
     message(title, sub = '', ms = 2200, cls = '') {
       el.msg.className = `hud-msg ${cls}`; rc(el.msg, h('div', { class: 'msg-title' }, title), sub ? h('div', { class: 'msg-sub' }, sub) : null);
       clearTimeout(msgTimer); if (ms) msgTimer = setTimeout(() => el.msg.classList.add('hidden'), ms);
@@ -114,7 +122,7 @@ export function createHud(root, cb, getPortrait) {
     extra(nodes) { rc(el.extra, ...(nodes || [])); },
     closeClubs() { toggleClubs(false); },
     setLeftHanded(b) { wrap.classList.toggle('lefty', !!b); },
-    dispose() { clearTimeout(queueTimer); wrap.remove(); clearTimeout(bubbleTimer); clearTimeout(msgTimer); clearTimeout(resultTimer); },
+    dispose() { clearTimeout(queueTimer); voice.hush(); wrap.remove(); clearTimeout(bubbleTimer); clearTimeout(msgTimer); clearTimeout(resultTimer); },
   };
   return hud;
 }

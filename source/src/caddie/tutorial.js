@@ -68,3 +68,21 @@ export const FIRST_TIME_TIPS = {
   birdie: { mood: 'delighted', text: "Your first birdie! One under par for the hole. I'll remember this day." },
   map: { mood: 'neutral', text: 'Stuck for a line? Open the map and tap where ye want to go.' },
 };
+
+/** What Hamish says back during the lesson (src/game/tutorial.js). */
+export const TUTORIAL_REPLIES = {
+  praise: {
+    aim: ['Grand, that\'s the idea.', 'Lovely. Ye can aim anywhere ye like.'],
+    club: ['Good. Ye can always go back to my pick.', 'That\'s it. Different club, different distance.'],
+    map: ['There\'s the whole hole. Close it when ye\'re ready.'],
+    camera: ['A different view. Tap it again to come back.'],
+    scorecard: ['That\'s where your score lives.'],
+  },
+  toGreen: 'Right, over to the putting green.',
+  straight: ['Straight as a die! Bonnie strike.', 'Lovely! Right where ye aimed.'],
+  enough: "That'll do. It comes wi' practice.",
+  right: 'A wee bit right. Keep the flick dead straight up and try another.',
+  left: "A touch left there. Straight up wi' the flick, have another go.",
+  puttIn: "In the hole! Ye're a natural.",
+  puttMissed: 'Good roll. Pace is everything on these greens.',
+};

@@ -425,6 +425,8 @@ button {
 input { font: inherit; }
 #app, #game { position: absolute; inset: 0; overflow: hidden; }
 canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Phones on low graphics: solid HUD panels. Their backgrounds are 80-95% opaque already, and blurring a moving 3D view is costly. */
+.lite-hud #game { --hud-blur: none; }
 .stage { position: absolute; inset: 0; touch-action: none; z-index: 1; }
 .swing-canvas { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
 .ico { display: inline-flex; width: 22px; height: 22px; flex: none; }
@@ -796,6 +798,7 @@ canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 
 /* Toggles */
 .toggles { display: flex; flex-direction: column; gap: 8px; }
+.toggles.set-gap { margin-top: 10px; }
 .toggle {
   display: flex; align-items: center; justify-content: space-between;
   min-height: 52px; padding: 8px 14px; border-radius: var(--r-card);
@@ -1055,6 +1058,9 @@ canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   padding: 14px 24px; border-radius: var(--r-modal); box-shadow: var(--shadow-modal);
   max-width: calc(100% - 32px); animation: pop .35s ease-out;
 }
+/* the golfer's reaction shot: the card sits below the chest so the face is in view */
+.reaction-cam .hud-msg { top: 66%; }
+@media (max-height: 520px) { .reaction-cam .hud-msg { top: 60%; } }
 .hud-msg .msg-title { font-size: 28px; font-weight: 800; font-family: var(--font-display); text-transform: var(--head-transform); }
 .hud-msg .msg-sub { font-size: 15px; opacity: .9; margin-top: 4px; }
 .hud-msg.great .msg-title { color: var(--hud-msg-great); }
@@ -1069,6 +1075,12 @@ canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
   border: var(--hud-border-w) solid var(--hud-border);
   backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur);
   border-radius: var(--r-panel); padding: 8px 10px; box-shadow: var(--shadow-hud);
+}
+/* Hamish talks while the result is up: keep it clear of his bubble. Phones: above it. Wider: at the free side. */
+@media (max-width: 699px) { .hud.has-bubble .hud-result { bottom: calc(18px + var(--caddie-h, 0px) + var(--sab)); } }
+@media (min-width: 700px) and (max-width: 1190px) {
+  .hud-result { left: auto; right: calc(10px + var(--sar)); transform: none; }
+  .hud.lefty .hud-result { right: auto; left: calc(10px + var(--sal)); }
 }
 .res-item { padding: 0 9px; text-align: center; }
 .res-item small { display: block; font-size: 11px; color: var(--hud-muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
@@ -1237,6 +1249,7 @@ canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: bl
 }
 .modal-body { overflow-y: auto; padding: 12px 16px 16px; -webkit-overflow-scrolling: touch; }
 .pause-menu { display: flex; flex-direction: column; gap: 10px; }
+.pause-line { margin: 0 0 4px; font-style: italic; opacity: .75; text-align: center; }
 .modal-screen { z-index: 25; }
 
 .map-modal .modal-card { width: auto; max-width: 100%; }
