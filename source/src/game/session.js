@@ -8,6 +8,7 @@ import { createEffects } from './effects.js';
 import { createCameraRig } from './camera-rig.js';
 import { createSwingInput } from './swing.js';
 import { createGolfer } from './golfer.js';
+import { pickReaction } from './golfer-reactions.js';
 import { createWeather, restoreWeather, MPH } from './weather.js';
 import { createRound, holeIndex, cardOf, maxStrokes, vsPar, computeTeeOrder, nextPlayer, v3, roundSummary, MODES } from './round.js';
 import { saveInProgress, clearInProgress, saveRound, storage, loadRounds } from './storage.js';
@@ -316,7 +317,7 @@ export class Session {
     if (s.putting) { try { s.targetPower = safeCall('puttPowerFor', { world: this.world, start: s.ball, holePos: this.hole.pin, mode: this.mode }); } catch { s.targetPower = 0.3; } }
     this.hud.setClubs(this.bag, s.clubIdx, s.suggestedIdx, (c) => this.clubCarry(c));
     if (!silent) { try { deps.audio.play('ui_click'); } catch { /* */ } this.emit('club', this.bag[s.clubIdx].id); }
-    if (wasPutting !== s.putting && !silent) this.applyCamera();
+    if (!silent) { if (wasPutting !== s.putting) this.applyCamera(); else this.placeGolfer(); }
     this.refreshPreview(true);
   }
 
@@ -331,7 +332,7 @@ export class Session {
   placeGolfer() {
     const s = this.shot; if (!s || !this.golfer) return;
     const pi = this.practice ? 0 : s.pi; this.golfer.setPlayer(pi);
-    this.golfer.place(s.ball, s.yaw, !!this.app.settings.leftHanded, !!s.putting);
+    this.golfer.place(s.ball, s.yaw, !!this.app.settings.leftHanded, !!s.putting, { club: this.bag[s.clubIdx], heightAt: (x, z) => this.world.heightAt(x, z) });
   }
 
   applyCamera(snap = false) {
@@ -487,14 +488,14 @@ export class Session {
     const snd = id !== 'PT' && Math.abs(accuracy) > 0.65 ? 'mishit' : (deps.strikeSoundFor?.(club) || 'strike_iron');
     try { if (id !== 'PT') a.play('swing', { power }); } catch { /* */ }
     const impactT = this.golfer?.impactDelay?.(s.putting) ?? (s.putting ? 0.3 : 0.22);
-    if (!s.putting && Math.abs(accuracy) < 0.06 && power > 0.55) { this.rig.punch?.(Math.min(1, power)); this.pureStrike = true; } else this.pureStrike = false;
+    if (!s.putting && Math.abs(accuracy) < 0.06 && power > 0.55) { this.rig.punch?.(Math.min(1, power), impactT); this.pureStrike = true; } else this.pureStrike = false;
     this.flight = { result, t: -impactT, idx: 0, putting: s.putting, power, accuracy, club, evIdx: 0, trail: [], struck: false, trailOn: false, landed: false, lie: s.lie, yaw: s.yaw, strikeSnd: snd, impactSynced: false };
     this.golfer?.strike(power, (over) => {
       if (this.flight && !this.flight.struck) {
         this.flight.t = Math.max(0, over);
         this.flight.impactSynced = true;
       }
-    });
+    }, { miss: accuracy });
     this.fx?.trailClear();
     this.vis.clearTracer();
     this.lastSwing = { power, accuracy, club: club.id };
@@ -619,10 +620,27 @@ export class Session {
       if (ev) this.tip(ev, react?.text ? react : null); else if (react?.text) this.hud.say(react.text, react.mood);
     } else if (react?.text) this.hud.say(react.text, react.mood);
     this.save();
-    await this.pauseFor(holedOut || penalty ? 3000 : 2300);
+    const mood = pickReaction({ holed: r.holed, strokes: card.strokes, d: card.strokes - hole.par, penalty: !!penalty, pickedUp: card.pickedUp, putting: f.putting,
+      feet: toPin * 3.281, wasFeet: flatDist(s.ball, hole.pin) * 3.281, onGreen: surf === SURF.GREEN });
+    const extra = this.golferReacts(mood, r.holed ? 550 : penalty ? 900 : f.putting ? 600 : 1300, r.holed ? 0 : 700);
+    await this.pauseFor((holedOut || penalty ? 3000 : 2300) + extra);
     if (this.disposed) return;
     this.hud.hideResult();
     this.nextTurn();
+  }
+
+  // Cut to the golfer for a moment when the shot deserves it (or not, see pickReaction). Returns ms of extra pause.
+  golferReacts(name, delay, extra = 0) {
+    if (!name || !this.golfer || this.camMode === 'overhead') return 0;
+    const s = this.shot; const pos = new THREE.Vector3(), look = new THREE.Vector3();
+    clearTimeout(this.reactTimer);
+    this.reactTimer = setTimeout(() => {
+      if (this.disposed || this.shot !== s || (this.state !== 'result' && this.state !== 'holeDone')) return;
+      const narrow = this.app.engine.camera.aspect < 0.85;
+      if (!this.golfer.react(name)) return;
+      this.golfer.portrait(pos, look, { dist: narrow ? 3.4 : 3.0, narrow }); this.rig.portrait(pos, look);
+    }, delay / Math.max(1, this.timeScale));
+    return extra;
   }
 
   walkBackToPlay(from, to) {
@@ -746,7 +764,8 @@ export class Session {
       const left = flatDist(r.rest, this.hole.pin) * 3.281;
       this.hud.result([['Putt', `${Math.round((r.totalYds || 0) * 3)} ft`], [r.holed ? 'Result' : 'Left', r.holed ? 'Holed!' : `${Math.round(left)} ft`]]);
       if (r.holed) { this.stats.holed++; this.hud.message('In the hole!', '', 1600, 'great'); }
-      await this.pauseFor(1800); if (this.disposed) return;
+      const extra = r.holed && flatDist(s.ball, this.hole.pin) * 3.281 > 12 ? this.golferReacts('joy', 500, 900) : 0;
+      await this.pauseFor(1800 + extra); if (this.disposed) return;
       if (r.holed || this.pinPutts >= 3) { this.nextPin(); return; }
       this.practiceBall = r.rest.clone();
     }
@@ -881,7 +900,7 @@ export class Session {
     this.disposed = true; removeEventListener('keydown', this.keyHandler);
     this.advanceNow?.(); this.rig?.skipFlyover();
     try { this.world?.dispose?.(); } catch (e) { console.warn(e); }
-    this.golfer?.dispose(); this.vis?.dispose(); this.fx?.dispose(); this.env?.dispose(); this.hud?.dispose(); this.endModal?.node.remove(); this.holeCardEl?.remove(); clearTimeout(this.introTimer);
+    this.golfer?.dispose(); this.vis?.dispose(); this.fx?.dispose(); this.env?.dispose(); this.hud?.dispose(); this.endModal?.node.remove(); this.holeCardEl?.remove(); clearTimeout(this.introTimer); clearTimeout(this.reactTimer);
     this.otherBalls.forEach((m) => m && this.scene.remove(m));
     this.stage?.remove(); this.swingCanvas?.remove();
     this.app.gameRoot.querySelectorAll('.modal, .pass, .modal-screen').forEach((n) => n.remove());
