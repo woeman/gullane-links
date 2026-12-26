@@ -82,15 +82,15 @@
   {
    "id": "greens",
    "title": "Greens",
-   "seconds": 136,
+   "seconds": 151,
    "chapters": [
     {
      "title": "The long one",
-     "seconds": 18
+     "seconds": 21
     },
     {
      "title": "Dew",
-     "seconds": 28
+     "seconds": 31
     },
     {
      "title": "So close",
@@ -98,15 +98,15 @@
     },
     {
      "title": "Splash",
-     "seconds": 28
+     "seconds": 31
     },
     {
      "title": "One in a hundred",
-     "seconds": 15
+     "seconds": 18
     },
     {
      "title": "Last putt",
-     "seconds": 26
+     "seconds": 29
     }
    ]
   },

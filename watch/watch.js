@@ -393,6 +393,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
   Object.assign(STYLES, window.__extraStyles?.({ D, cam, view, V: (...a) => V(...a), at: (...a) => at(...a), rise: (...a) => rise(...a), wait, get S() { return S; }, get W() { return W; }, get T() { return T; }, toHole, light, yawTo, flat, orbit, move, until }) || {}); // test hook
 
   // ---------- run ----------
+  const LENGTHS = {round: [62, 42, 68, 88, 42, 59, 47, 68, 44, 68], big: [32, 48, 16, 27, 64, 45], greens: [21, 31, 21, 31, 18, 29], dusk: [36, 37, 46, 30]}; // measured seconds per chapter, the same as watch.json
   let left = false;
   function leave() { if (left) return; left = true; const u = new URL(location.href); for (const k of ['watch', 'style', 'chapter', 'tv', 'q']) u.searchParams.delete(k); location.replace(u); }
   if (!K.tv) { setTimeout(() => { for (const e of ['keydown', 'pointerdown', 'touchstart', 'wheel']) addEventListener(e, leave, { capture: true, passive: true }); setInterval(() => { for (const p of navigator.getGamepads?.() || []) if (p && (p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.5))) leave(); }, 200); }, 600); }
@@ -404,7 +405,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     const t0 = Date.now(); while (!window.__golf) { if (Date.now() - t0 > 60000) throw new Error('the game did not start'); await real$(40); }
     await real$(320); G = window.__golf; A = G.app; T = G.three; Object.assign(A.settings, { sound: false, voice: false, flyover: false, quality });
     const ids = Object.keys(STYLES).filter((k) => k[0] !== '_'); let id = K.style; if (!STYLES[id]) id = ids[Math.floor(Math.random() * ids.length)];
-    const st = STYLES[id]; let list = st.chapters; if (K.chapter != null && list[K.chapter]) list = [list[K.chapter]];
+    const st = STYLES[id]; st.chapters.forEach((c, i) => { c.seconds = LENGTHS[id]?.[i] ?? c.seconds; }); let list = st.chapters; if (K.chapter != null && list[K.chapter]) list = [list[K.chapter]];
     let first = true;
     for (const ch of list) {
       const other = !first && (A.course.id !== (ch.course || 'gullane-1') || governor.lighter); if (!first && !other) await fade(1, 0.6); // another course: the last picture drifts on while it is built
