@@ -95,7 +95,7 @@
     s.hud.say = (text) => { D.line = String(text || ''); return 0; }; s.hud.sayQueue = () => 0; s.hud.sayAfter = () => {};
     const pg = s.placeGolfer.bind(S); s.placeGolfer = () => { pg(); s.golfer.setPlayer(D.outfit); };
     // low sun leaves the ground very dark on a television: lift the sky light and the exposure a little, watch mode only
-    const wr = w0.render.bind(w0); w0.render = (r, sc, c) => { const L = w0._lights, low = w0.timeOfDay !== 'afternoon'; const keep = r.toneMappingExposure; if (L?.hemi) L.hemi.intensity *= low ? D.lift : 1.08; if (D.mist && sc.fog) { sc.fog.near *= 1 - 0.8 * D.mist; sc.fog.far *= 1 - 0.75 * D.mist; } r.toneMappingExposure = keep * (low ? D.expo : 1.04); wr(r, sc, c); r.toneMappingExposure = keep; };
+    const wr = w0.render.bind(w0); w0.render = (r, sc, c) => { const L = w0._lights, low = w0.timeOfDay !== 'afternoon'; const keep = r.toneMappingExposure, h0 = L?.hemi?.intensity, f0 = sc.fog?.near, f1 = sc.fog?.far; if (L?.hemi) L.hemi.intensity *= low ? D.lift : 1.08; if (D.mist && sc.fog) { sc.fog.near *= 1 - 0.8 * D.mist; sc.fog.far *= 1 - 0.75 * D.mist; } r.toneMappingExposure = keep * (low ? D.expo : 1.04); wr(r, sc, c); r.toneMappingExposure = keep; if (L?.hemi) L.hemi.intensity = h0; if (sc.fog && f0 !== undefined) { sc.fog.near = f0; sc.fog.far = f1; } };
     s.refreshPreview = () => {}; s.swing.draw = () => {}; // both only feed the hidden HUD
   }
 
@@ -205,7 +205,6 @@
 
   // ---------- 5. chapters ----------
   const STYLES = {};
-  //<<
   // Set-ups round the golfer. b: ball, y: line. The golfer stands on the left of the line, facing right.
   const mk = (b, y, p, l, f, p2 = p, l2 = l, f2 = f, secs = 6) => move({ p: at(b, y, ...p), l: at(b, y, ...l), f }, { p: at(b, y, ...p2), l: at(b, y, ...l2), f: f2 }, secs, ease);
   const ADDR = {
@@ -389,8 +388,6 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
       [SEE.crane('tee', 10, { back: 4, side: 8, h0: 0.7, h1: 9, look: 120, f: 26 }), 9], [SEE.compass('pin', 1.2, { h: 1.2, h1: 4, look: 4, f: 34, pan: 0.2, fwd: 10, secs: 9 }), 8],
       [SEE.compass('tee', SUNSET, { h: 1, h1: 12, look: 4, look1: -4, f: 38, pan: 0.12, fwd: -16, secs: 12 }), 11, 7]]),
   ] };
-  //>>
-  Object.assign(STYLES, window.__extraStyles?.({ D, cam, view, V: (...a) => V(...a), at: (...a) => at(...a), rise: (...a) => rise(...a), wait, get S() { return S; }, get W() { return W; }, get T() { return T; }, toHole, light, yawTo, flat, orbit, move, until }) || {}); // test hook
 
   // ---------- run ----------
   const LENGTHS = {round: [62, 42, 68, 88, 42, 59, 47, 68, 44, 68], big: [32, 48, 16, 27, 64, 45], greens: [21, 31, 21, 31, 18, 29], dusk: [36, 37, 46, 30]}; // measured seconds per chapter, the same as watch.json
@@ -413,7 +410,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
       try { await ch.set(); } catch (e) { console.error('[watch] could not set up', ch.title, e); if (ch !== list[list.length - 1]) continue; } await wait(0.25); S.timeScale = 1;
       if (first) { D.fade = 1; K.ready(id, K.chapter != null ? ch.seconds : st.chapters.reduce((a, c) => a + c.seconds, 0)); fadeEl().classList.remove('on'); fadeEl().style.opacity = 1; first = false; }
       D.cardTo = 0; K.part(ch.title); if (!other) fade(0, 0.9); K.say(''); if (ch.say) K.say(ch.say, 4.5);
-      const s0 = D.t; try { await ch.play(); } catch (e) { console.error('[watch] chapter cut short', ch.title, e); } D.last = D.t - s0; (window.__lengths ||= []).push([ch.title, +(D.t - s0).toFixed(1)]);
+      const s0 = D.t; try { await ch.play(); } catch (e) { console.error('[watch] chapter cut short', ch.title, e); } D.last = D.t - s0; (D.lengths ||= []).push([ch.title, +(D.t - s0).toFixed(1)]);
     }
     K.say(''); K.ended();
   }
