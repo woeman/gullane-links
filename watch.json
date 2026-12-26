@@ -4,7 +4,7 @@
   {
    "id": "round",
    "title": "A round at Gullane",
-   "seconds": 588,
+   "seconds": 769,
    "chapters": [
     {
      "title": "The First",
@@ -45,6 +45,18 @@
     {
      "title": "Maggie's Loup",
      "seconds": 68
+    },
+    {
+     "title": "Corbie",
+     "seconds": 42
+    },
+    {
+     "title": "Hilltop",
+     "seconds": 65
+    },
+    {
+     "title": "Kirklands",
+     "seconds": 74
     }
    ]
   },

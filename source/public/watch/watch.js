@@ -390,7 +390,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
   ] };
 
   // ---------- run ----------
-  const LENGTHS = {round: [62, 42, 68, 88, 42, 59, 47, 68, 44, 68], big: [32, 48, 16, 27, 64, 45], greens: [21, 31, 21, 31, 18, 29], dusk: [36, 37, 46, 30]}; // measured seconds per chapter, the same as watch.json
+  const LENGTHS = {round: [62, 42, 68, 88, 42, 59, 47, 68, 44, 68, 42, 65, 74], big: [32, 48, 16, 27, 64, 45], greens: [21, 31, 21, 31, 18, 29], dusk: [36, 37, 46, 30]}; // measured seconds per chapter, the same as watch.json
   let left = false;
   function leave() { if (left) return; left = true; const u = new URL(location.href); for (const k of ['watch', 'style', 'chapter', 'tv', 'q']) u.searchParams.delete(k); location.replace(u); }
   if (!K.tv) { setTimeout(() => { for (const e of ['keydown', 'pointerdown', 'touchstart', 'wheel']) addEventListener(e, leave, { capture: true, passive: true }); setInterval(() => { for (const p of navigator.getGamepads?.() || []) if (p && (p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.5))) leave(); }, 200); }, 600); }
