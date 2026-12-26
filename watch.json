@@ -4,11 +4,47 @@
   {
    "id": "round",
    "title": "A round at Gullane",
-   "seconds": 62,
+   "seconds": 588,
    "chapters": [
     {
      "title": "The First",
      "seconds": 62
+    },
+    {
+     "title": "Island",
+     "seconds": 42
+    },
+    {
+     "title": "Queen's Head",
+     "seconds": 68
+    },
+    {
+     "title": "King's Chair",
+     "seconds": 88
+    },
+    {
+     "title": "The Fifth",
+     "seconds": 42
+    },
+    {
+     "title": "The Eighth",
+     "seconds": 59
+    },
+    {
+     "title": "The Eleventh",
+     "seconds": 47
+    },
+    {
+     "title": "The Twelfth",
+     "seconds": 68
+    },
+    {
+     "title": "The Fifteenth",
+     "seconds": 44
+    },
+    {
+     "title": "Maggie's Loup",
+     "seconds": 68
     }
    ]
   },

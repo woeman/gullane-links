@@ -91,11 +91,11 @@
       w.render = (...a) => { r0(...a); try { e.renderer.domElement.toBlob((b) => fin(b ? URL.createObjectURL(b) : null), 'image/jpeg', 0.9); } catch { fin(null); } }; setTimeout(() => fin(null), 1500);
     });
   }
-  let cardUrl = null;
+  let cardUrl = null; // (blob of that still)
   async function course(id, tod, kind) {
     if (S && !S.disposed && A.course.id === id && !(A.engine.quality !== A.settings.quality)) return;
     let el = document.getElementById('wkCard'); if (!el) { el = document.createElement('div'); el.id = 'wkCard'; document.body.append(el); }
-    if (S) { const url = await snapshot(); if (cardUrl) URL.revokeObjectURL(cardUrl); cardUrl = url; if (url) { el.style.backgroundImage = `url(${url})`; el.style.opacity = 1; el.classList.add('on'); D.card = D.cardTo = 1; D.fade = D.fadeTo = 0; fadeEl().style.opacity = 0; } }
+    if (S) { const url = await snapshot(); if (cardUrl) URL.revokeObjectURL(cardUrl); cardUrl = url; if (url) { el.style.backgroundImage = `url(${url})`; el.style.opacity = 1; el.classList.add('on'); } else el.style.opacity = 1; D.card = D.cardTo = 1; D.fade = D.fadeTo = 0; fadeEl().style.opacity = 0; }
     S = null; cam.fn = null; D.waits.length = 0;
     await G.start({ courseId: id, mode: 'full18', timeOfDay: tod, weather: kind, teeSet: 'yellow', names: ['Colin'] });
     if (!A.session || A.session.state === 'loading') throw new Error('the course did not load');
@@ -244,7 +244,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     const T0 = putt ? Math.max(flyAt + 0.3, f.end - 3.1) : f.fly - lead; const flying = !!FLY[fly] && T0 > f.t + 1;
     if (flying) view(FLY[fly](f)); if (S.flight === f && land) { await until(() => f.t >= T0 || S.flight !== f, 14); view(LAND[land](f, side)); }
     { let px = 0, pz = 0, pt = -1; await until(() => { if (S.flight !== f || !f.pos) return !S.flight; const dt = f.t - pt; if (dt > 0.001) { const v = pt < 0 ? 9 : Math.hypot(f.pos.x - px, f.pos.z - pz) / dt; px = f.pos.x; pz = f.pos.z; pt = f.t; const left = f.end - f.t; if (f.t > f.fly + 0.8 && v < (putt ? 0.22 : 1.3) && left > 0.8) S.timeScale += (clamp(left / 1.1, 1, 5) - S.timeScale) * 0.08; } return false; }, 40); S.timeScale = 1; } // the last slow creep of the ball passes quicker
-    const m = mood === undefined ? D.mood : mood; await wait(R.holed ? 1.5 : hold);
+    const m = mood === undefined ? D.mood : mood; await wait(R.holed ? 1.5 : R.flightTime > 3 && land !== 'green' ? hold * 0.6 : hold);
     if (say && D.line && D.line.length < 90) K.say(`“${D.line}”`, 4);
     if (m) await golferShot(m, moodT); return R;
   }
@@ -277,7 +277,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     const ch = { seconds: 70, weather: 'sunny', ...c };
     ch.set = async () => { toHole(n, c.ball ? { ball: c.ball(), strokes: c.strokes } : {}); view(c.open[0]()); if (c.open[0].alone) S.golfer.hide(); if (c.tee) ch.o = await (c.tee.want === 'green' ? planApproach({ near: 2.5, far: 8, ...c.tee }) : planTee(c.tee.want || 'fairway', c.tee.club, c.tee.seed || 1)); if (c.pre) await c.pre(); };
     ch.play = async () => {
-      let R = null; await wait(c.open[1]); if (c.tee) R = await shot(ch.o, c.tee.shot);
+      let R = null; if (c.clears) { await wait(2.6); W.setWeather('sunny'); const t0 = D.t, m0 = D.mist; until(() => { D.mist = m0 * (1 - ease((D.t - t0) / 3)); return D.t - t0 > 3; }, 4); } await wait(c.open[1]); if (c.tee) R = await shot(ch.o, c.tee.shot);
       const steps = [...(c.steps || [])]; let guard = 0;
       while (!R?.holed && guard++ < 7) {
         let st = steps.shift(); const from = R ? S.round.players[0].ball : null; const b = from ? { x: from.pos[0], z: from.pos[2] } : S.shot.ball; const d = flat(b, S.hole.pin); const green = W.surfaceAt(b.x, b.z) === 'green';
@@ -308,20 +308,24 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
       tee: { club: 'DR', seed: 2, shot: { cam: 'high', swing: null, fly: 'wideChase', land: 'drone' } },
       steps: [['near', { near: 5, far: 9, seed: 4 }, { cam: 'line', slow: true }, SEE.fly(7, { from: 0.42, to: 0.75, h0: 14, h1: 6, side: 16 }), 6.5], ['in', {}, { t: 2.6, mood: 'joy', moodT: 3, say: true }, SEE.flag(4.5, { a: 0.7, da: 0.6, h: 0.5 }), 4]] }),
     hole(8, { title: "King's Chair", tod: 'afternoon', wind: [0.4, 5], outfit: 1, open: [SEE.compass('tee', WEST, { h: 2, h1: 6, look: -6, f: 40, pan: 0.3, fwd: 10, secs: 8 }), 7],
-      tee: { club: 'DR', seed: 7, shot: { cam: 'quarter', fly: 'chase', land: 'over' } },
+      tee: { club: 'DR', seed: 7, shot: { cam: 'low', fly: 'chase', land: 'over' } },
       steps: [['sand', { seed: 3 }, { cam: 'back', land: 'green', mood: 'dismay', moodT: 2.4, say: true }, SEE.fly(6, { from: 0.5, to: 0.8, h0: 5, h1: 9, side: -14 }), 5.5], ['near', { near: 0.8, far: 3, seed: 6 }, { cam: 'front', slow: true, mood: 'nod' }, SEE.lie(5, 2.6), 4.5]], }),
-    hole(5, { course: 'gullane-2', title: 'No. 2, The Fifth', say: 'Over the fence to No. 2, and the wind gets up', tod: 'afternoon', weather: 'blustery', wind: [2.4, 11], outfit: 2, open: [SEE.compass('tee', 5.6, { h: 1, h1: 8, look: 6, look1: -4, f: 46, pan: 0.25, fwd: 6, secs: 8 }), 7],
+    hole(5, { course: 'gullane-2', title: 'The Fifth', say: 'Over the fence to No. 2, and the wind gets up', tod: 'afternoon', weather: 'blustery', wind: [2.4, 11], outfit: 2, open: [SEE.compass('tee', 5.6, { h: 1, h1: 8, look: 6, look1: -4, f: 46, pan: 0.25, fwd: 6, secs: 8 }), 7],
       tee: { want: 'rough', seed: 2, shot: { cam: 'face', fly: 'chase', land: 'side', say: true } }, steps: [['near', { near: 0.8, far: 3.5, seed: 9 }, { cam: 'quarter' }, SEE.lie(5, 1.6), 4.5]] }),
     hole(8, { course: 'gullane-2', title: 'The Eighth', tod: 'afternoon', weather: 'blustery', wind: [4.6, 12], outfit: 2, open: [SEE.crane('pin', 8, { a: Math.PI, back: 20, side: 9, h0: 2, h1: 12, f: 50, look: 90 }), 7],
       tee: { club: 'DR', seed: 11, shot: { cam: 'low', fly: 'wideChase', land: 'drone', side: -1 } }, steps: [['near', { near: 3, far: 7, seed: 8 }, { cam: 'high' }, SEE.tele(6, 8), 5.5], ['in', {}, { cam: 'puttFace', land: 'cup', side: -1 }, SEE.flag(4.5, { a: -0.8, da: -0.5, h: 0.45, r: 7 }), 4]] }),
     hole(11, { course: 'gullane-2', title: 'The Eleventh', say: 'Grey now, and the haar coming in', tod: 'afternoon', weather: 'overcast', wind: [0.8, 6], outfit: 3, mist: 0.55, open: [SEE.compass('tee', 5.4, { h: 0.6, h1: 3, look: 6, f: 44, pan: 0.2, fwd: 8, secs: 8 }), 7],
       tee: { want: 'green', near: 6, far: 11, seed: 3, shot: { cam: 'line', fly: 'close' } }, clear: 1, steps: [['in', {}, { t: 3, mood: 'joy', moodT: 3 }, SEE.crane('pin', 8, { a: 2.4, back: 16, side: 5, h0: 1.2, h1: 6, f: 48, look: 80 }), 7.5]] }),
-    hole(12, { course: 'gullane-2', title: 'The Twelfth', say: 'Then it clears', tod: 'evening', wind: [3.4, 4], outfit: 3, open: [SEE.compass('tee', SUNSET - 0.25, { h: 1.2, h1: 4, look: 5, look1: 2, f: 40, pan: 0.2, fwd: 12, secs: 8 }), 7.5],
+    hole(12, { course: 'gullane-2', title: 'The Twelfth', say: 'Then it clears', tod: 'evening', weather: 'overcast', mist: 0.4, clears: true, wind: [3.4, 4], outfit: 3, open: [SEE.compass('tee', SUNSET - 0.25, { h: 1.2, h1: 4, look: 5, look1: 2, f: 40, pan: 0.2, fwd: 12, secs: 8 }), 7.5],
       tee: { club: 'DR', seed: 4, shot: { cam: 'back', fly: 'chase', land: 'side', side: -1, slow: true } }, steps: [['near', { near: 2, far: 6, seed: 12 }, { cam: 'line' }, SEE.fly(7, { from: 0.45, to: 0.75, h0: 5, h1: 5, side: 12 }), 6], ['in', {}, {}, SEE.flag(4.5, { a: 1.2, da: 0.5, h: 0.5 }), 4]] }),
+    hole(15, { course: 'gullane-2', title: 'The Fifteenth', tod: 'evening', wind: [2.8, 3], outfit: 3, open: [SEE.crane('pin', 8, { a: 2.0, back: 9, side: 3, h0: 0.5, h1: 4, f: 42, look: 90 }), 6.5],
+      tee: { want: 'green', near: 1.5, far: 4, seed: 9, shot: { cam: 'quarter', fly: 'wideChase', slow: true } }, steps: [['miss', { left: [0.15, 0.5] }, { cam: 'putt', t: 2.4, mood: 'groan', say: true }, SEE.tele(5, 14), 4.5]] }),
     hole(11, { title: "Maggie's Loup", say: 'Back on No. 1 for the sea holes', tod: 'evening', wind: [1.2, 5], outfit: 1, open: [SEE.compass('pin', NORTH - 0.5, { h: 5, h1: 2.2, look: -4, look1: 1, f: 44, pan: -0.25, fwd: -14, secs: 9 }), 8],
       tee: { club: 'DR', seed: 5, shot: { cam: 'low', fly: 'chase', land: 'drone', slow: true } }, steps: [['near', { near: 3, far: 8, seed: 3 }, { cam: 'quarter', side: -1 }, SEE.compass('ball', SUNSET, { h: 1, h1: 1.8, look: 4, f: 32, f1: 28, pan: 0.08, fwd: 5, secs: 7 }), 6], ['in', {}, { mood: 'joy', moodT: 2.8 }, SEE.flag(5, { a: 1.6, da: 0.7, h: 0.4, r: 8 }), 4.5]] }),
     hole(9, { title: 'Corbie', tod: 'evening', wind: [4.2, 3], outfit: 1, open: [SEE.crane('tee', 8, { a: 0.35, back: 10, side: -3, h0: 0.7, h1: 9, look: 90, f: 44 }), 7.5],
       tee: { want: 'green', near: 1.2, far: 3, seed: 7, shot: { cam: 'quarter', fly: 'chase', slow: true, mood: 'nod', say: true } }, steps: [['in', {}, { cam: 'feet', t: 1.8 }, SEE.compass('pin', SUNSET + 0.15, { h: 0.8, h1: 1.6, look: 3, f: 30, pan: 0.1, fwd: 3, secs: 7 }), 6]] }),
+    hole(17, { title: 'Hilltop', tod: 'evening', wind: [1.8, 3], outfit: 0, open: [SEE.compass('tee', 1.0, { h: 1.2, h1: 9, look: 3, look1: -8, f: 44, pan: 0.25, fwd: 14, secs: 9 }), 8],
+      tee: { club: 'DR', seed: 3, shot: { cam: 'face', fly: 'chase', land: 'drone' } }, steps: [['near', { near: 1.2, far: 4, seed: 7 }, { cam: 'low', slow: true }, SEE.fly(7, { from: 0.4, to: 0.7, h0: 8, h1: 6, side: 12 }), 6], ['in', {}, { cam: 'puttFace', mood: 'joy' }, SEE.flag(4.5, { a: 2.6, da: 0.5, h: 0.4, r: 7 }), 4]] }),
     hole(18, { title: 'Kirklands', say: 'Home', tod: 'evening', wind: [2.0, 2.5], outfit: 0, open: [SEE.crane('tee', 8, { back: 12, side: 6, h0: 0.8, h1: 8, look: 100, f: 40 }), 7.5],
       tee: { club: '3W', seed: 6, shot: { cam: 'line', fly: 'wideChase', land: 'side' } }, steps: [['near', { near: 5, far: 9, seed: 5 }, { cam: 'front', slow: true }, SEE.fly(7, { from: 0.5, to: 0.8, h0: 10, h1: 5, side: -14 }), 6.5], ['in', {}, { t: 3, mood: 'cap', moodT: 3.2, say: true }, SEE.tele(5, 13), 4.5]],
       end: [SEE.compass('pin', SUNSET - 0.1, { h: 2, h1: 16, look: 2, look1: -8, f: 44, pan: 0.15, fwd: -22, secs: 11 }), 10] }),
@@ -359,6 +363,9 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     looks(11, { title: 'Over the Firth', say: 'Gullane, late on' }, [
       [SEE.compass('pin', SUNSET - 0.05, { h: 3, h1: 1.2, look: 3, f: 30, f1: 26, pan: 0.12, fwd: 16, secs: 10 }), 9], [SEE.flag(8, { a: 1.7, da: 0.7, h: 0.4, r: 7, f: 34, f1: 30 }), 7],
       [SEE.compass('tee', SUNSET + 0.3, { h: 0.6, h1: 1, look: 5, f: 36, pan: 0.1, fwd: 7, secs: 9 }), 8, 9], [SEE.fly(10, { from: 0.1, to: 0.7, h0: 5, h1: 12, side: 18, f: 46 }), 9, 11]]),
+    looks(8, { title: 'The shore', wind: [4.6, 5] }, [
+      [SEE.compass('pin', NORTH, { h: 1, h1: 6, look: 4, look1: -2, f: 44, pan: -0.3, fwd: 24, secs: 10 }), 9], [SEE.compass('pin', SUNSET + 0.5, { h: 14, h1: 9, look: -10, look1: -6, f: 50, pan: 0.2, fwd: 60, secs: 11 }), 10, 12],
+      [SEE.compass('pin', NORTH + 0.2, { h: 2, h1: 2.6, look: 0, f: 24, f1: 20, pan: 0.16, fwd: 6, secs: 9 }), 8, 9], [SEE.flag(8, { a: 1.9, da: -0.6, h: 0.35, r: 6, f: 36, f1: 30 }), 7, 13]]),
     hole(9, { title: 'One more hole', tod: 'evening', wind: [4.2, 2], outfit: 0, seconds: 62, open: [SEE.crane('tee', 9, { a: 0.3, back: 14, side: -4, h0: 0.5, h1: 5, look: 90, f: 40 }), 8],
       tee: { want: 'green', near: 3, far: 6, seed: 4, shot: { cam: 'quarter', t: 3.2, fly: 'wideChase', slow: true } }, steps: [['in', {}, { t: 3.4, mood: 'cap', moodT: 3 }, SEE.compass('pin', SUNSET, { h: 0.5, h1: 1.2, look: 5, f: 30, pan: 0.1, fwd: 5, secs: 8 }), 7]] }),
     looks(18, { title: 'Lights in the village' }, [
@@ -383,12 +390,12 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     const st = STYLES[id]; let list = st.chapters; if (K.chapter != null && list[K.chapter]) list = [list[K.chapter]];
     let first = true;
     for (const ch of list) {
-      if (!first) await fade(1, 0.6);
+      const other = !first && (A.course.id !== (ch.course || 'gullane-1') || mem.get('gullane.perfHint') === '"low"'); if (!first && !other) await fade(1, 0.6); // another course: the last picture drifts on while it is built
       if (mem.get('gullane.perfHint') === '"low"') { mem.delete('gullane.perfHint'); A.settings.quality = A.engine.quality === 'high' ? 'medium' : 'low'; } // this computer can't keep up: next chapter on a lighter setting
       await course(ch.course || 'gullane-1', ch.tod, ch.weather); D.outfit = ch.outfit || 0; D.mist = ch.mist || 0; light(ch.tod, ch.weather, ch.wind || [0, 3]); D.slow = 1;
       try { await ch.set(); } catch (e) { console.error('[watch] could not set up', ch.title, e); if (ch !== list[list.length - 1]) continue; } await wait(0.25); S.timeScale = 1;
       if (first) { D.fade = 1; K.ready(id, K.chapter != null ? ch.seconds : st.chapters.reduce((a, c) => a + c.seconds, 0)); fadeEl().classList.remove('on'); fadeEl().style.opacity = 1; first = false; }
-      D.cardTo = 0; K.part(ch.title); fade(0, 0.9); K.say(''); if (ch.say) K.say(ch.say, 4.5);
+      D.cardTo = 0; K.part(ch.title); if (!other) fade(0, 0.9); K.say(''); if (ch.say) K.say(ch.say, 4.5);
       const s0 = D.t; try { await ch.play(); } catch (e) { console.error('[watch] chapter cut short', ch.title, e); } D.last = D.t - s0; (window.__lengths ||= []).push([ch.title, +(D.t - s0).toFixed(1)]);
     }
     K.say(''); K.ended();
