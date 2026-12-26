@@ -51,31 +51,31 @@
   {
    "id": "big",
    "title": "Big hitter",
-   "seconds": 231,
+   "seconds": 232,
    "chapters": [
     {
      "title": "Off the hill",
-     "seconds": 31
+     "seconds": 32
     },
     {
      "title": "Into the gale",
-     "seconds": 58
+     "seconds": 48
     },
     {
      "title": "Sand",
-     "seconds": 14
+     "seconds": 16
     },
     {
      "title": "Along the shore",
-     "seconds": 28
+     "seconds": 27
     },
     {
      "title": "Two to get home",
-     "seconds": 60
+     "seconds": 64
     },
     {
      "title": "Drive the green",
-     "seconds": 40
+     "seconds": 45
     }
    ]
   },
@@ -107,6 +107,29 @@
     {
      "title": "Last putt",
      "seconds": 26
+    }
+   ]
+  },
+  {
+   "id": "dusk",
+   "title": "The links at dusk",
+   "seconds": 149,
+   "chapters": [
+    {
+     "title": "Over the Firth",
+     "seconds": 36
+    },
+    {
+     "title": "The shore",
+     "seconds": 37
+    },
+    {
+     "title": "One more hole",
+     "seconds": 46
+    },
+    {
+     "title": "Lights in the village",
+     "seconds": 30
     }
    ]
   }

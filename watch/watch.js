@@ -59,17 +59,32 @@
     c.lookAt(C.l); const h = 0.0011 * C.shake * Math.min(1.4, f / 40); c.rotateY(n1(D.t, 1) * h); c.rotateX(n1(D.t, 5) * h * 0.8); c.updateMatrixWorld();
   }
 
+  // The game's frame-rate governor, moved to the cuts: a changed sharpness is never seen happening. If the lowest is still too slow, the
+  // next chapter is built on a lighter quality.
+  const governor = (() => {
+    let last = 0, sum = 0, n = 0, good = 0; const lim = () => { const q = A.engine.quality, d = window.devicePixelRatio || 1; const top = Math.min(d, q === 'high' ? 2 : q === 'medium' || matchMedia('(pointer: coarse)').matches ? 1.5 : 1); return [Math.min(top, q === 'high' ? 0.9 : q === 'medium' ? 0.75 : 0.6), top]; };
+    const set = (r) => A.engine.renderer.setPixelRatio(r);
+    return { lighter: false, fresh() { last = 0; sum = 0; n = 0; good = 0; }, push() {
+      const now = performance.now(), d = (now - last) / 1000; last = now; if (d < 0.25) { sum += d; n++; }
+      if (D.fade < 1 || n < 60) return; const avg = sum / n; sum = 0; n = 0; const r = A.engine.renderer.getPixelRatio(), [lo, hi] = lim();
+      if (avg > 1 / 45) { good = 0; if (r > lo + 0.01) set(Math.max(lo, r * (avg > 1 / 30 ? 0.75 : 0.87))); else if (avg > 1 / 26 && A.engine.quality !== 'low') this.lighter = true; }
+      else if (avg < 1 / 56 && ++good >= 3 && r < hi - 0.01) { good = 0; set(Math.min(hi, r / 0.87)); }
+    } };
+  })();
+
   // hooks on the live round: our clock (so pause freezes everything), our camera after the game's rig, no aim lines, no waiting for taps
   function hook() {
     S = A.session; W = S.world; const s = S, w0 = W; // (locals, so an old round never touches the new one)
     cam.C = { p: V(), l: V(), f: 42 }; cam.B = { p: V(), l: V(), f: 42 };
     const up = s.update.bind(S);
     s.update = (dt) => {
-      if (K.paused) return; D.t += dt;
+      if (K.paused) { draw(); return; } D.t += dt; governor.push();
       if (D.fade !== D.fadeTo) { const q = Math.sign(D.fadeTo - D.fade); D.fade += q * D.fadeV * dt; if ((D.fadeTo - D.fade) * q <= 0) D.fade = D.fadeTo; const el = fadeEl(); if (el) el.style.opacity = ease(D.fade); }
       if (D.card !== D.cardTo) { D.card = clamp(D.card - dt / 1.1, 0, 1); const el = document.getElementById('wkCard'); if (el) { el.style.opacity = ease(D.card); if (!D.card) { el.classList.remove('on'); el.style.backgroundImage = ''; } } }
-      tickWaits(); up(dt);
+      tickWaits(); up(dt); draw();
     };
+    A.noRender = true; let plain = false; // we draw at the end of our own update, so sharpness only ever changes in the dark between views
+    function draw() { const e = A.engine; if (!plain) { try { w0.render(e.renderer, e.scene, e.camera); return; } catch (err) { plain = true; console.warn('[watch] plain picture', err); } } e.renderer.render(e.scene, e.camera); }
     const ru = s.rig.update.bind(s.rig); s.rig.update = (dt, bp) => { ru(dt, bp); applyCamera(dt); };
     Object.defineProperty(s.weather, 'wind', { configurable: true, get: () => ({ dir: D.wind.dir, speed: D.wind.speed }) });
     for (const k of ['aimGuide', 'puttLine', 'slopeArrows']) s.vis[k] = () => {};
@@ -93,13 +108,15 @@
   }
   let cardUrl = null; // (blob of that still)
   async function course(id, tod, kind) {
-    if (S && !S.disposed && A.course.id === id && !(A.engine.quality !== A.settings.quality)) return;
+    if (S && !S.disposed && A.course.id === id && !governor.lighter) return;
     let el = document.getElementById('wkCard'); if (!el) { el = document.createElement('div'); el.id = 'wkCard'; document.body.append(el); }
     if (S) { const url = await snapshot(); if (cardUrl) URL.revokeObjectURL(cardUrl); cardUrl = url; if (url) { el.style.backgroundImage = `url(${url})`; el.style.opacity = 1; el.classList.add('on'); } else el.style.opacity = 1; D.card = D.cardTo = 1; D.fade = D.fadeTo = 0; fadeEl().style.opacity = 0; }
-    S = null; cam.fn = null; D.waits.length = 0;
+    S = null; cam.fn = null; D.waits.length = 0; let old = null;
+    if (governor.lighter) { governor.lighter = false; old = A.engine; A.settings.quality = old.quality === 'high' ? 'medium' : 'low'; A.session?.dispose(); A.session = null; A.engine = null; }
     await G.start({ courseId: id, mode: 'full18', timeOfDay: tod, weather: kind, teeSet: 'yellow', names: ['Colin'] });
     if (!A.session || A.session.state === 'loading') throw new Error('the course did not load');
-    hook();
+    if (old) { try { if (old.dispose) old.dispose(); else { old.renderer.dispose(); old.renderer.forceContextLoss(); old.renderer.domElement.remove(); } } catch { /* gone already */ } }
+    governor.fresh(); hook();
   }
 
   // ---------- 3. golf ----------
@@ -219,7 +236,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     side: (f, s) => near(f, rise(at(f.result.rest, f.yaw, 4, sunSide(f.yaw, s) * 8.5, 0), 0.9)),
     front: (f, s) => near(f, rise(at(f.result.rest, f.yaw, 9, sunSide(f.yaw, s) * 3, 0), 0.6)),
     // over the fairway and down behind the ball, ending on what is still to come: the flag
-    drone: (f, s = 1) => { const r = f.result.rest, pin = S.hole.pin; const y = yawTo(r, pin); const p0 = rise(at(r, f.yaw, -26, s * 9, 0), 10), p1 = rise(at(r, y, -6.5, s * 1.4, 0), 1.15); const g = at(r, y, Math.min(60, flat(r, pin)), 0, 0); g.y = Math.max(pin.y, r.y) + 0.5; const l = V(), v = V(); let on = 0, k = 0; return (C, t, dt) => { const b = ballNow(); k += (ease((f.t - f.fly - 0.4) / Math.max(2, Math.min(4, f.end - f.fly))) - k) * (1 - Math.exp(-dt * 2)); v.copy(b).lerp(g, 0.45 * k); if (!on) { on = 1; l.copy(b); } l.lerp(v, 1 - Math.exp(-dt * 5)); C.p.lerpVectors(p0, p1, k); C.l.copy(l); C.f = 42; }; },
+    drone: (f, s = 1) => { const r = f.result.rest, pin = S.hole.pin; const y = yawTo(r, pin); const p0 = rise(at(f.result.landing, f.yaw, -24, s * 8, 0), 9), p1 = rise(at(r, y, -6.5, s * 1.4, 0), 1.15); const g = at(r, y, Math.min(60, flat(r, pin)), 0, 0); g.y = Math.max(pin.y, r.y) + 0.5; const l = V(), v = V(); let on = 0, k = 0; return (C, t, dt) => { const b = ballNow(); k += (ease((f.t - f.fly - 0.4) / Math.max(2, Math.min(4, f.end - f.fly))) - k) * (1 - Math.exp(-dt * 2)); v.copy(b).lerp(g, 0.45 * k); if (!on) { on = 1; l.copy(b); } l.lerp(v, 1 - Math.exp(-dt * 5)); C.p.lerpVectors(p0, p1, k); C.l.copy(l); C.f = 42; }; },
     // from up ahead, looking back
     over: (f, s) => near(f, rise(at(f.result.rest, f.yaw, 15, sunSide(f.yaw, s) * 6, 0), 2.4), 38, 24),
     // down at the hole, looking back up the putt
@@ -334,7 +351,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
   // ---- Big hitter: showy, close to the ball, wind and sand ----
   STYLES.big = { title: 'Big hitter', chapters: [
     hole(7, { title: 'Off the hill', say: 'Driver. Always driver.', tod: 'evening', wind: [4.9, 4], outfit: 2, seconds: 30, stop: true, open: [SEE.compass('tee', WEST, { h: 6, h1: 1.5, look: -5, look1: 0, f: 50, pan: 0.2, fwd: -10, secs: 5 }), 4],
-      tee: { club: 'DR', seed: 2, shot: { cam: 'low', t: 2.4, fly: 'close', land: 'over', slow: 0.22, hold: 2.2, mood: 'joy', moodT: 2.4 } } }),
+      tee: { club: 'DR', seed: 2, shot: { cam: 'low', t: 2.4, fly: 'close', land: 'drone', lead: 1.8, slow: 0.22, hold: 1.4, mood: 'joy', moodT: 2.4 } } }),
     hole(5, { title: 'Into the gale', tod: 'afternoon', weather: 'blustery', wind: [3.1, 13], outfit: 2, seconds: 45, stop: true, open: [SEE.flag(4, { a: 1.4, h: 0.5, r: 5, f: 34, f1: 30 }), 3.5],
       tee: { club: 'DR', seed: 9, shot: { cam: 'front', t: 1.8, fly: 'wideChase', land: 'side', slow: 0.3 } }, steps: [['near', { near: 6, far: 14, seed: 4 }, { cam: 'back', fly: 'close', land: 'green', slow: 0.3, say: true }, SEE.lie(3.5, 2.8), 3]] }),
     hole(8, { title: 'Sand', tod: 'afternoon', wind: [0.6, 5], outfit: 2, seconds: 25, ball: bunkerOf(8), strokes: 2, stop: true, open: [SEE.lie(4, 2.4, 38), 3.5],
@@ -390,8 +407,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     const st = STYLES[id]; let list = st.chapters; if (K.chapter != null && list[K.chapter]) list = [list[K.chapter]];
     let first = true;
     for (const ch of list) {
-      const other = !first && (A.course.id !== (ch.course || 'gullane-1') || mem.get('gullane.perfHint') === '"low"'); if (!first && !other) await fade(1, 0.6); // another course: the last picture drifts on while it is built
-      if (mem.get('gullane.perfHint') === '"low"') { mem.delete('gullane.perfHint'); A.settings.quality = A.engine.quality === 'high' ? 'medium' : 'low'; } // this computer can't keep up: next chapter on a lighter setting
+      const other = !first && (A.course.id !== (ch.course || 'gullane-1') || governor.lighter); if (!first && !other) await fade(1, 0.6); // another course: the last picture drifts on while it is built
       await course(ch.course || 'gullane-1', ch.tod, ch.weather); D.outfit = ch.outfit || 0; D.mist = ch.mist || 0; light(ch.tod, ch.weather, ch.wind || [0, 3]); D.slow = 1;
       try { await ch.set(); } catch (e) { console.error('[watch] could not set up', ch.title, e); if (ch !== list[list.length - 1]) continue; } await wait(0.25); S.timeScale = 1;
       if (first) { D.fade = 1; K.ready(id, K.chapter != null ? ch.seconds : st.chapters.reduce((a, c) => a + c.seconds, 0)); fadeEl().classList.remove('on'); fadeEl().style.opacity = 1; first = false; }
