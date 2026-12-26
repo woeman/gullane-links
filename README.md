@@ -11,6 +11,8 @@ Works on phone, tablet and desktop. No install needed.
 | Path | What it is |
 | --- | --- |
 | `index.html` | The whole game, built into one file. This is what GitHub Pages serves. |
+| `watch/` | Watch me play: the game playing itself for the big screen (`index.html?watch=1`). Loaded only with that address. |
+| `watch.json` | The watch styles, their chapters and lengths. |
 | `source/` | The source code (Vite + three.js). Edit this, then rebuild `index.html`. |
 | `.nojekyll` | Tells GitHub Pages to serve files as they are. |
 
@@ -23,11 +25,18 @@ cd source
 npm ci
 npm run build          # writes source/dist/index.html
 cp dist/index.html ../index.html
+cp -r dist/watch ..     # the watch files sit beside index.html
 ```
 
 Then commit `index.html` and push to `main`. GitHub Pages updates within a minute or two.
 
 To try changes locally: `cd source && npm run dev`, then open the address it prints.
+
+## Watch me play
+
+Open `index.html?watch=1` and the game plays itself, silently and with no buttons, using the real swing and ball physics. Add `&style=round`, `big`, `greens` or `dusk` to pick one, and `&chapter=0` (and up) for a single chapter. Any key or tap goes back to the game. Nothing is saved: rounds, settings and stats are left alone.
+
+The code is in `source/public/watch/` (`watch.js` picks the shots and drives the camera), with a copy in `watch/`. Change both, or change the first and rebuild. `watch.json` lists the lengths.
 
 ## Adding art
 

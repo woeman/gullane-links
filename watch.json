@@ -1,1 +1,78 @@
-{"game":"Gullane Links","styles":[{"id":"round","title":"A round at Gullane","seconds":62,"chapters":[{"title":"The First","seconds":62}]}]}
+{
+ "game": "Gullane Links",
+ "styles": [
+  {
+   "id": "round",
+   "title": "A round at Gullane",
+   "seconds": 62,
+   "chapters": [
+    {
+     "title": "The First",
+     "seconds": 62
+    }
+   ]
+  },
+  {
+   "id": "big",
+   "title": "Big hitter",
+   "seconds": 231,
+   "chapters": [
+    {
+     "title": "Off the hill",
+     "seconds": 31
+    },
+    {
+     "title": "Into the gale",
+     "seconds": 58
+    },
+    {
+     "title": "Sand",
+     "seconds": 14
+    },
+    {
+     "title": "Along the shore",
+     "seconds": 28
+    },
+    {
+     "title": "Two to get home",
+     "seconds": 60
+    },
+    {
+     "title": "Drive the green",
+     "seconds": 40
+    }
+   ]
+  },
+  {
+   "id": "greens",
+   "title": "Greens",
+   "seconds": 136,
+   "chapters": [
+    {
+     "title": "The long one",
+     "seconds": 18
+    },
+    {
+     "title": "Dew",
+     "seconds": 28
+    },
+    {
+     "title": "So close",
+     "seconds": 21
+    },
+    {
+     "title": "Splash",
+     "seconds": 28
+    },
+    {
+     "title": "One in a hundred",
+     "seconds": 15
+    },
+    {
+     "title": "Last putt",
+     "seconds": 26
+    }
+   ]
+  }
+ ]
+}
