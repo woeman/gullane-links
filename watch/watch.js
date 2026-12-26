@@ -206,7 +206,9 @@
   // ---------- 5. chapters ----------
   const STYLES = {};
   // Set-ups round the golfer. b: ball, y: line. The golfer stands on the left of the line, facing right.
-  const mk = (b, y, p, l, f, p2 = p, l2 = l, f2 = f, secs = 6) => move({ p: at(b, y, ...p), l: at(b, y, ...l), f }, { p: at(b, y, ...p2), l: at(b, y, ...l2), f: f2 }, secs, ease);
+  // On an upright phone the picture is narrow, so look at the golfer rather than at the space he is hitting into.
+  const mid = (l) => (A.engine.camera.aspect < 0.8 && Math.abs(l[0]) < 4 && l[2] > 0.6 ? [l[0] * 0.15, l[1] * 0.3 - 0.5, l[2]] : l);
+  const mk = (b, y, p, l, f, p2 = p, l2 = l, f2 = f, secs = 6) => move({ p: at(b, y, ...p), l: at(b, y, ...mid(l)), f }, { p: at(b, y, ...p2), l: at(b, y, ...mid(l2)), f: f2 }, secs, ease);
   const ADDR = {
     line: (b, y) => mk(b, y, [-4.6, 0.55, 1.25], [14, -0.4, 0.7], 40, [-4.1, 0.5, 1.15], [14, -0.4, 0.75], 38),            // down the line
     low: (b, y) => mk(b, y, [-2.7, 1.15, 0.24], [3, -0.75, 1.02], 48, [-2.45, 1.0, 0.22], [3, -0.75, 1.05], 47),            // at grass height behind the ball
@@ -368,7 +370,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     hole(9, { title: 'The long one', tod: 'evening', wind: [4.4, 2.5], outfit: 3, seconds: 30, ball: off(9, 11, 2, 'green'), strokes: 1, open: [SEE.flag(6, { a: 1.5, da: 0.6, h: 0.35, r: 6, f: 34, f1: 30 }), 5.5], steps: [['in', {}, { cam: 'putt', t: 3.4, mood: 'joy', moodT: 3.2 }]] }),
     hole(4, { title: 'Dew', tod: 'morning', wind: [1, 2], outfit: 3, seconds: 38, ball: off(4, 17, 6, 'rough'), strokes: 1, open: [SEE.lie(6, 2.2, 36), 5.5], steps: [['near', { near: 0.5, far: 1.4, seed: 3 }, { cam: 'front', t: 2.6, slow: 0.4, land: 'green', mood: 'nod', moodT: 2.4 }], ['in', {}, { cam: 'feet', t: 2, land: 'cup' }, SEE.flag(5, { a: 2.4, h: 0.3, r: 5 }), 4]] }),
     hole(2, { course: 'gullane-1', title: 'So close', tod: 'morning', wind: [2, 3], outfit: 0, seconds: 32, ball: off(2, 6.5, -2, 'green'), strokes: 2, open: [SEE.crane('pin', 6, { a: 2.7, back: 7, side: 2, h0: 0.25, h1: 1.6, f: 40, look: 40 }), 5], steps: [['miss', { left: [0.12, 0.4] }, { cam: 'puttFace', t: 2.4, mood: 'groan', moodT: 2.8, say: true }]] }),
-    hole(8, { title: 'Splash', tod: 'afternoon', wind: [0.6, 3], outfit: 1, seconds: 38, ball: bunkerOf(8, 1), strokes: 2, open: [SEE.lie(5, 2.0, 40), 4.5], steps: [['near', { near: 0.6, far: 1.8, seed: 2 }, { cam: 'front', t: 2.2, slow: 0.2, land: 'green' }], ['in', {}, { cam: 'puttFace', t: 2, mood: 'cap', moodT: 2.8 }, SEE.flag(4.5, { a: 0.8, h: 0.4, r: 6 }), 4]] }),
+    hole(9, { title: 'Splash', tod: 'afternoon', wind: [0.6, 3], outfit: 1, seconds: 38, ball: bunkerOf(9, 1), strokes: 2, open: [SEE.flag(5, { a: 2.2, h: 0.5, r: 7 }), 4], steps: [['near', { near: 0.6, far: 1.8, seed: 2 }, { cam: 'front', t: 2.2, slow: 0.2, land: 'green' }], ['in', {}, { cam: 'puttFace', t: 2, mood: 'cap', moodT: 2.8 }, SEE.flag(4.5, { a: 0.8, h: 0.4, r: 6 }), 4]] }),
     hole(13, { title: 'One in a hundred', tod: 'evening', wind: [4, 3], outfit: 1, seconds: 32, ball: off(13, 19, -5, null), strokes: 1, open: [SEE.lie(5.5, 2.5, 38), 5], steps: [['chipin', { seed: 4 }, { cam: 'quarter', t: 3, slow: 0.4, land: 'green', mood: 'cheer', moodT: 3.6, say: true }]] }),
     hole(11, { title: 'Last putt', tod: 'evening', wind: [1.2, 3], outfit: 0, seconds: 36, ball: off(11, 14, 3, 'green'), strokes: 2, open: [SEE.compass('pin', SUNSET, { h: 0.35, h1: 0.8, look: 6, f: 34, f1: 30, pan: 0.1, fwd: 4, secs: 7 }), 6], steps: [['in', {}, { cam: 'putt', t: 3.6, mood: 'joy', moodT: 3 }]], end: [SEE.flag(7, { a: 2.0, da: 0.8, h: 0.5, r: 9, f: 36, f1: 32 }), 6] }),
   ] };
@@ -390,7 +392,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
   ] };
 
   // ---------- run ----------
-  const LENGTHS = {round: [62, 42, 68, 88, 42, 59, 47, 68, 44, 68, 42, 65, 74], big: [32, 48, 16, 27, 64, 45], greens: [21, 31, 21, 31, 18, 29], dusk: [36, 37, 46, 30]}; // measured seconds per chapter, the same as watch.json
+  const LENGTHS = {round: [67, 44, 68, 98, 45, 60, 47, 70, 52, 70, 44, 66, 74], big: [32, 45, 18, 27, 67, 46], greens: [22, 34, 27, 31, 19, 28], dusk: [36, 37, 48, 30]}; // measured seconds per chapter, the same as watch.json
   let left = false;
   function leave() { if (left) return; left = true; const u = new URL(location.href); for (const k of ['watch', 'style', 'chapter', 'tv', 'q']) u.searchParams.delete(k); location.replace(u); }
   if (!K.tv) { setTimeout(() => { for (const e of ['keydown', 'pointerdown', 'touchstart', 'wheel']) addEventListener(e, leave, { capture: true, passive: true }); setInterval(() => { for (const p of navigator.getGamepads?.() || []) if (p && (p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.5))) leave(); }, 200); }, 600); }

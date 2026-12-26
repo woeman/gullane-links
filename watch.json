@@ -4,15 +4,15 @@
   {
    "id": "round",
    "title": "A round at Gullane",
-   "seconds": 769,
+   "seconds": 805,
    "chapters": [
     {
      "title": "The First",
-     "seconds": 62
+     "seconds": 67
     },
     {
      "title": "Island",
-     "seconds": 42
+     "seconds": 44
     },
     {
      "title": "Queen's Head",
@@ -20,15 +20,15 @@
     },
     {
      "title": "King's Chair",
-     "seconds": 88
+     "seconds": 98
     },
     {
      "title": "The Fifth",
-     "seconds": 42
+     "seconds": 45
     },
     {
      "title": "The Eighth",
-     "seconds": 59
+     "seconds": 60
     },
     {
      "title": "The Eleventh",
@@ -36,23 +36,23 @@
     },
     {
      "title": "The Twelfth",
-     "seconds": 68
+     "seconds": 70
     },
     {
      "title": "The Fifteenth",
-     "seconds": 44
+     "seconds": 52
     },
     {
      "title": "Maggie's Loup",
-     "seconds": 68
+     "seconds": 70
     },
     {
      "title": "Corbie",
-     "seconds": 42
+     "seconds": 44
     },
     {
      "title": "Hilltop",
-     "seconds": 65
+     "seconds": 66
     },
     {
      "title": "Kirklands",
@@ -63,7 +63,7 @@
   {
    "id": "big",
    "title": "Big hitter",
-   "seconds": 232,
+   "seconds": 235,
    "chapters": [
     {
      "title": "Off the hill",
@@ -71,11 +71,11 @@
     },
     {
      "title": "Into the gale",
-     "seconds": 48
+     "seconds": 45
     },
     {
      "title": "Sand",
-     "seconds": 16
+     "seconds": 18
     },
     {
      "title": "Along the shore",
@@ -83,30 +83,30 @@
     },
     {
      "title": "Two to get home",
-     "seconds": 64
+     "seconds": 67
     },
     {
      "title": "Drive the green",
-     "seconds": 45
+     "seconds": 46
     }
    ]
   },
   {
    "id": "greens",
    "title": "Greens",
-   "seconds": 151,
+   "seconds": 161,
    "chapters": [
     {
      "title": "The long one",
-     "seconds": 21
+     "seconds": 22
     },
     {
      "title": "Dew",
-     "seconds": 31
+     "seconds": 34
     },
     {
      "title": "So close",
-     "seconds": 21
+     "seconds": 27
     },
     {
      "title": "Splash",
@@ -114,18 +114,18 @@
     },
     {
      "title": "One in a hundred",
-     "seconds": 18
+     "seconds": 19
     },
     {
      "title": "Last putt",
-     "seconds": 29
+     "seconds": 28
     }
    ]
   },
   {
    "id": "dusk",
    "title": "The links at dusk",
-   "seconds": 149,
+   "seconds": 151,
    "chapters": [
     {
      "title": "Over the Firth",
@@ -137,7 +137,7 @@
     },
     {
      "title": "One more hole",
-     "seconds": 46
+     "seconds": 48
     },
     {
      "title": "Lights in the village",
