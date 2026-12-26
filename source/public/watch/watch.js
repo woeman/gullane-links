@@ -263,7 +263,7 @@ putt: (b, y) => mk(b, y, [-3.5, 1.05, 0.36], [5, -0.5, 0.78], 42, [-3.0, 0.85, 0
     if (flying) view(FLY[fly](f)); if (S.flight === f && land) { await until(() => f.t >= T0 || S.flight !== f, 14); view(LAND[land](f, side)); }
     { let px = 0, pz = 0, pt = -1; await until(() => { if (S.flight !== f || !f.pos) return !S.flight; const dt = f.t - pt; if (dt > 0.001) { const v = pt < 0 ? 9 : Math.hypot(f.pos.x - px, f.pos.z - pz) / dt; px = f.pos.x; pz = f.pos.z; pt = f.t; const left = f.end - f.t; if (f.t > f.fly + 0.8 && v < (putt ? 0.22 : 1.3) && left > 0.8) S.timeScale += (clamp(left / 1.1, 1, 5) - S.timeScale) * 0.08; } return false; }, 40); S.timeScale = 1; } // the last slow creep of the ball passes quicker
     const m = mood === undefined ? D.mood : mood; await wait(R.holed ? 1.5 : R.flightTime > 3 && land !== 'green' ? hold * 0.6 : hold);
-    if (say && D.line && D.line.length < 90) K.say(`“${D.line}”`, 4);
+    if (say && D.line && D.line.length < 90 && !/pull down|flick|swipe|\btap\b|\bdrag\b|pick the club/i.test(D.line)) K.say(`“${D.line}”`, 4);
     if (m) await golferShot(m, moodT); return R;
   }
   // Between shots: look at the place for a few seconds while the next shot is worked out, then the walk is done.
